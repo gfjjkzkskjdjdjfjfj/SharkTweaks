@@ -1,21 +1,28 @@
 import SwiftUI
 
+final class AppManager: ObservableObject {
+    static let shared = AppManager()
+    @Published var shouldRespring = false
+    private init() {}
+}
+
 @main
 struct worse_queryApp: App {
     @StateObject private var mgr = AppManager.shared
     
     var body: some Scene {
         WindowGroup {
-            TabView { // Добавляем вкладки, как в Erosion
+            TabView {
                 ContentView()
                     .tabItem { Label("Logs", systemImage: "terminal") }
                 
-                TweaksView() // Твой экран с твиками (создай его, если еще нет)
+                // Если у тебя еще нет TweaksView, пока оставь пустой Text
+                // TweaksView()
+                Text("Tweaks Screen")
                     .tabItem { Label("Tweaks", systemImage: "wrench.and.screwdriver") }
             }
             .environmentObject(mgr)
             .overlay {
-                // Глобальный оверлей для респринга
                 if mgr.shouldRespring {
                     ZStack {
                         Color.black.ignoresSafeArea()
