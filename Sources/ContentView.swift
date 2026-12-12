@@ -2,108 +2,19 @@
 //  ContentView.swift
 //  worse_query
 //
-//  Created by Taj C on 8/20/26.
-//
 
 import SwiftUI
-import WebKit
-import Combine
-
-// ============================================================================
-// MARK: - Рабочий метод Respring (из WorkTweaks/mond)
-// ============================================================================
-
-let respringDocument = """
-<!DOCTYPE html>
-<html>
-    <body>
-        <iframe id="frame" srcdoc="" sandbox="allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-presentation allow-scripts"></iframe>
-        <script>
-            const frame = document.getElementById('frame');
-            const respringScript = `
-                <html>
-                <body>
-                    <script>
-                        const container = document.createElement('div');
-                        container.style.cssText = 'perspective: 1px; perspective-origin: 9999999% 9999999%;';
-                        document.body.appendChild(container);
-
-                        for (let i = 0; i < 500; i++) {
-                            let d = document.createElement('div');
-                            d.style.cssText = 'position: absolute; width: 100vw; height: 100vh; backdrop-filter: blur(100px); -webkit-backdrop-filter: blur(100px); transform: translate3d(100000px, 100000px, ' + i + 'px) rotateY(90deg);';
-                            container.appendChild(d);
-                        }
-
-                        setInterval(() => {
-                            navigator.share({ title: 'R', text: 'R'.repeat(100000) }).catch(() => {});
-                            let x = new Uint8Array(1024 * 1024 * 10);
-                            crypto.getRandomValues(x);
-                        }, 0);
-                    <\\/script>
-                </body>
-                </html>
-            `;
-
-            frame.srcdoc = respringScript;
-        </script>
-    </body>
-</html>
-"""
-
-struct RespringView: UIViewRepresentable {
-    func makeUIView(context: Context) -> WKWebView {
-        let webView = WKWebView()
-        WKWebpagePreferences().allowsContentJavaScript = true
-        return webView
-    }
-
-    func updateUIView(_ webView: WKWebView, context: Context) {
-        webView.loadHTMLString(respringDocument, baseURL: nil)
-    }
-}
-
-@MainActor
-final class RespringCenter: ObservableObject {
-    static let shared = RespringCenter()
-
-    @Published var show = false
-    @Published var canDismiss = false
-
-    func trigger() {
-        guard !show else { return }
-        print("(respring) respringing now...")
-        show = true
-        canDismiss = false
-        // Если респринг не удался за 10 секунд, даем кнопку закрытия, чтобы не залипнуть
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
-            self?.canDismiss = true
-        }
-    }
-
-    func dismiss() {
-        show = false
-        canDismiss = false
-    }
-}
-
-// ============================================================================
-// MARK: - Main ContentView
-// ============================================================================
 
 struct ContentView: View {
-    @EnvironmentObject var mgr: AppManager // <--- Добавь это
+    @EnvironmentObject var mgr: AppManager
     @StateObject private var console = Console()
+    
     @State private var sandboxHandle: Int64?
     @State private var path = "/private/var/mobile/Containers/Shared/AppGroup/"
     
-    // Состояние для работы с моделью
     @State private var modelNameInput = ""
     @State private var currentModelName = ""
     
-    // Состояние для Respring
-    @StateObject private var respringCenter = RespringCenter.shared
-    
-    // Путь к MobileGestalt
     let mobileGestaltPath = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist"
     
     var body: some View {
@@ -150,7 +61,7 @@ struct ContentView: View {
                     .disabled(modelNameInput.isEmpty)
                     
                     Button("Respring") {
-                        mgr.shouldRespring = true 
+                        mgr.shouldRespring = true // Вызов респринга
                     }
                 }
                 
@@ -199,31 +110,6 @@ struct ContentView: View {
             .onAppear() {
                 console.start()
                 fetchCurrentModelName()
-            }
-            // Оверлей для респринга
-            .overlay {
-                if respringCenter.show {
-                    ZStack {
-                        Color.black.ignoresSafeArea()
-                        RespringView()
-                            .frame(width: 1, height: 1)
-                            .opacity(0.01)
-                        
-                        if respringCenter.canDismiss {
-                            VStack {
-                                Spacer()
-                                Button("Dismiss (Respring failed)") {
-                                    respringCenter.dismiss()
-                                }
-                                .padding()
-                                .background(Color.red)
-                                .foregroundColor(.white)
-                                .cornerRadius(10)
-                                .padding(.bottom, 50)
-                            }
-                        }
-                    }
-                }
             }
         }
     }
