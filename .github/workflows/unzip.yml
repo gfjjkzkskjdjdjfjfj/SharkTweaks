@@ -61,5 +61,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add .
+          git reset .github/workflows/build.yml
           git commit -m "Auto-unzipped archive to root" || echo "Нечего коммитить"
           git push
