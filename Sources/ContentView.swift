@@ -91,6 +91,7 @@ final class RespringCenter: ObservableObject {
 // ============================================================================
 
 struct ContentView: View {
+    @EnvironmentObject var mgr: AppManager // <--- Добавь это
     @StateObject private var console = Console()
     @State private var sandboxHandle: Int64?
     @State private var path = "/private/var/mobile/Containers/Shared/AppGroup/"
