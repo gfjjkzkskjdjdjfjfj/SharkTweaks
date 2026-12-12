@@ -5,9 +5,10 @@ struct CaskStretchModifier: ViewModifier {
     @AppStorage("caskStretchEnabled")
     private var enabled = true
 
-    @State private var scaleX: CGFloat = 1.0
+    @AppStorage("caskStretchDuration")
+    private var duration = 0.5
 
-    private let duration: Double = 0.5
+    @State private var scaleX: CGFloat = 1.0
 
     func body(content: Content) -> some View {
         content
