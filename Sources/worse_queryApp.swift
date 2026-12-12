@@ -1,11 +1,5 @@
 import SwiftUI
 
-final class AppManager: ObservableObject {
-    static let shared = AppManager()
-    @Published var shouldRespring = false
-    private init() {}
-}
-
 @main
 struct worse_queryApp: App {
     @StateObject private var mgr = AppManager.shared
@@ -16,9 +10,7 @@ struct worse_queryApp: App {
                 ContentView()
                     .tabItem { Label("Logs", systemImage: "terminal") }
                 
-                // Если у тебя еще нет TweaksView, пока оставь пустой Text
-                // TweaksView()
-                Text("Tweaks Screen")
+                Text("Tweaks Screen (Not Implemented)")
                     .tabItem { Label("Tweaks", systemImage: "wrench.and.screwdriver") }
             }
             .environmentObject(mgr)
