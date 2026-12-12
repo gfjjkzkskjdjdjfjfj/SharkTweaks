@@ -174,11 +174,19 @@ struct ContentView: View {
 
                 // MARK: Cask Animation Settings
 
-                Section {
+                
+Section {
     Toggle(
-        "Cask Stretch Animation",
+        "Cask Animation",
         isOn: $caskStretchEnabled
     )
+
+    Picker("Animation Style", selection: $caskAnimationStyle) {
+        Text("Stretch").tag("stretch")
+        Text("Slide").tag("slide")
+    }
+    .pickerStyle(.menu)
+    .disabled(!caskStretchEnabled)
 
     VStack(alignment: .leading, spacing: 8) {
         HStack {
@@ -197,13 +205,12 @@ struct ContentView: View {
         .disabled(!caskStretchEnabled)
     }
 
-    Text("Adjust the duration of the Cask Stretch animation.")
-        .font(.caption)
-        .foregroundColor(.secondary)
-
 } header: {
     Text("Cask Animation")
+} footer: {
+    Text("Choose how interface elements appear.")
 }
+
 
                 // MARK: Apply
 
