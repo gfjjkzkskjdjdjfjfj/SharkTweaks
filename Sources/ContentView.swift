@@ -26,7 +26,7 @@ struct ContentView: View {
     @StateObject private var console = Console()
 
     @AppStorage("selectedExploitRoute")
-    private var selectedExploitRoute: ExploitRoute = .worseQuery
+    private var selectedExploitRouteRaw: String = ExploitRoute.worseQuery.rawValue
 
     // Temporarily disabled Cask Animation toggle:
     // @AppStorage("caskStretchEnabled")
@@ -53,6 +53,10 @@ struct ContentView: View {
 
     @State private var didPerformStartupCheck = false
 
+    private var selectedExploitRoute: ExploitRoute {
+        ExploitRoute(rawValue: selectedExploitRouteRaw) ?? .worseQuery
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -62,15 +66,16 @@ struct ContentView: View {
                 Section {
                     Picker(
                         "Exploit",
-                        selection: $selectedExploitRoute
+                        selection: $selectedExploitRouteRaw
                     ) {
                         ForEach(ExploitRoute.allCases) { route in
-                            Text(route.title).tag(route)
+                            Text(route.title).tag(route.rawValue)
                         }
                     }
                     .pickerStyle(.menu)
-                    .onChange(of: selectedExploitRoute) { _, newRoute in
-                        console.append("Selected exploit: \(newRoute.title)")
+                    .onChange(of: selectedExploitRouteRaw) { _, newRaw in
+                        let routeTitle = ExploitRoute(rawValue: newRaw)?.title ?? newRaw
+                        NSLog("[SharkTweaks] Selected exploit: %@", routeTitle)
                     }
                     .caskStretch()
                 } header: {
@@ -510,7 +515,7 @@ struct ContentView: View {
         }
 
         console.start()
-        console.append("Active exploit route: \(selectedExploitRoute.title)")
+        NSLog("[SharkTweaks] Active exploit route: %@", selectedExploitRoute.title)
 
         if selectedExploitRoute == .hotd0g {
             runHotd0gStartupEscape()
@@ -542,18 +547,18 @@ struct ContentView: View {
     }
 
     private func runHotd0gStartupEscape() {
+        let targetPath = manager.mgDir
         DispatchQueue.global(qos: .userInitiated).async {
-            let connectDict = hd_connect() as? [AnyHashable: Any] ?? [:]
+            let connectDict = hd_connect()
             let connected = connectDict["ok"] as? Bool ?? false
 
             let grantDict: [AnyHashable: Any]
             if connected {
-                let targetPath = manager.mgDir
-                let photos = hd_photos_grant(targetPath) as? [AnyHashable: Any] ?? [:]
+                let photos = hd_photos_grant(targetPath)
                 if (photos["ok"] as? Bool) == true {
                     grantDict = photos
                 } else {
-                    grantDict = hd_fid_grant(targetPath) as? [AnyHashable: Any] ?? [:]
+                    grantDict = hd_fid_grant(targetPath)
                 }
             } else {
                 grantDict = [:]
@@ -565,7 +570,7 @@ struct ContentView: View {
                 ?? (connectDict["error"] as? String)
                 ?? "Unknown error"
 
-            let handle = manager.consumeExtension(manager.mgDir)
+            let handle = manager.consumeExtension(targetPath)
             let escaped = granted || handle > 0
             if handle > 0 {
                 manager.releaseExtension(handle)
@@ -573,11 +578,11 @@ struct ContentView: View {
 
             DispatchQueue.main.async {
                 if escaped {
-                    console.append("hotd0g sandbox escape succeeded")
+                    NSLog("[SharkTweaks] hotd0g sandbox escape succeeded")
                     manager.loadCurrentState()
                     manager.loadFootnote()
                 } else {
-                    console.append("hotd0g sandbox escape failed: \(detailError)")
+                    NSLog("[SharkTweaks] hotd0g sandbox escape failed: %@", detailError)
                     startupAlertTitle = "hotd0g Exploit Failed"
                     startupAlertMessage = """
                     Something went wrong while running the hotd0g exploit.
