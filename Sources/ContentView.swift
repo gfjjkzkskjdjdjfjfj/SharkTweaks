@@ -1,4 +1,5 @@
 
+
 import SwiftUI
 import Darwin
 
@@ -8,7 +9,7 @@ struct ContentView: View {
     @StateObject private var console = Console()
 
     @State private var realModel = "Loading..."
-    
+
     @State private var showRenameAlert = false
     @State private var backupToRename: GestaltBackup?
     @State private var newBackupName = ""
@@ -19,11 +20,15 @@ struct ContentView: View {
     @State private var showStartupAlert = false
     @State private var startupAlertTitle = ""
     @State private var startupAlertMessage = ""
+
     @State private var didPerformStartupCheck = false
 
     var body: some View {
         NavigationStack {
             Form {
+
+                // MARK: Device Spoofing
+
                 Section {
                     HStack {
                         Text("Real Model")
@@ -40,20 +45,103 @@ struct ContentView: View {
                             .foregroundColor(.secondary)
                     }
 
-                    TextField("New Model Name", text: $manager.newModelName)
-                        .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                    TextField(
+                        "New Model Name",
+                        text: $manager.newModelName
+                    )
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
 
                 } header: {
                     Text("Device Spoofing")
                 }
+
+                // MARK: Lock Screen Footnote
+
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Footnote Preview")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+
+                        Text(
+                            manager.lockScreenFootnote.isEmpty
+                                ? "No footnote configured"
+                                : manager.lockScreenFootnote
+                        )
+                        .font(.body)
+                        .foregroundColor(
+                            manager.lockScreenFootnote.isEmpty
+                                ? .secondary
+                                : .primary
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(.secondary.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+
+                        TextField(
+                            "Enter Lock Screen Footnote",
+                            text: $manager.lockScreenFootnote,
+                            axis: .vertical
+                        )
+                        .lineLimit(2...5)
+                        .textInputAutocapitalization(.sentences)
+
+                        Text(manager.footnoteStatus)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 4)
+
+                    Button {
+                        manager.loadFootnote()
+                    } label: {
+                        Label("Reload Footnote", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(manager.isBusy)
+
+                    Button {
+                        manager.applyFootnote()
+                    } label: {
+                        Label("Apply Footnote", systemImage: "checkmark.circle.fill")
+                    }
+                    .disabled(manager.isBusy)
+
+                    Button {
+                        manager.restoreLastFootnoteBackup()
+                    } label: {
+                        Label("Restore Last Backup", systemImage: "arrow.uturn.backward")
+                    }
+                    .disabled(
+                        manager.isBusy ||
+                        manager.footnoteBackups.isEmpty
+                    )
+
+                    HStack {
+                        Text("Footnote Backups")
+                        Spacer()
+                        Text("\(manager.footnoteBackups.count)")
+                            .foregroundColor(.secondary)
+                    }
+
+                } header: {
+                    Text("Lock Screen Footnote")
+                } footer: {
+                    Text("Edits LockScreenFootnote in SharedDeviceConfiguration.plist. Existing plist keys are preserved.")
+                }
+
+                // MARK: Tweaks
 
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Liquid Glass Effects")
                             .font(.body)
 
-                        Picker("Liquid Glass Mode", selection: $manager.liquidGlassMode) {
+                        Picker(
+                            "Liquid Glass Mode",
+                            selection: $manager.liquidGlassMode
+                        ) {
                             ForEach(LiquidGlassMode.allCases) { mode in
                                 Text(mode.rawValue).tag(mode)
                             }
@@ -72,23 +160,33 @@ struct ContentView: View {
                     .foregroundColor(.blue)
 
                     ForEach(GestaltPreset.all) { preset in
-                        Toggle(isOn: Binding(
-                            get: { manager.activePresets[preset.id] ?? false },
-                            set: { manager.activePresets[preset.id] = $0 }
-                        )) {
+                        Toggle(
+                            isOn: Binding(
+                                get: {
+                                    manager.activePresets[preset.id] ?? false
+                                },
+                                set: {
+                                    manager.activePresets[preset.id] = $0
+                                }
+                            )
+                        ) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(preset.title)
+
                                 Text(preset.description)
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
                         }
                     }
+
                 } header: {
                     Text("Tweaks")
                 } footer: {
                     Text("A backup is automatically created when you press Apply.")
                 }
+
+                // MARK: Apply
 
                 Section {
                     Button("Apply Changes") {
@@ -101,16 +199,20 @@ struct ContentView: View {
                     }
                 }
 
+                // MARK: MobileGestalt Backups
+
                 Section {
                     ForEach(manager.backups) { backup in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(backup.name)
                                 .font(.headline)
 
-                            Text(backup.date.formatted(
-                                date: .abbreviated,
-                                time: .shortened
-                            ))
+                            Text(
+                                backup.date.formatted(
+                                    date: .abbreviated,
+                                    time: .shortened
+                                )
+                            )
                             .font(.caption)
                             .foregroundColor(.secondary)
 
@@ -140,9 +242,12 @@ struct ContentView: View {
                         }
                         .padding(.vertical, 4)
                     }
+
                 } header: {
                     Text("Backups")
                 }
+
+                // MARK: Console
 
                 Section("Console Log") {
                     ScrollViewReader { proxy in
@@ -150,20 +255,31 @@ struct ContentView: View {
                             Text(console.output)
                                 .font(.system(.footnote, design: .monospaced))
                                 .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize(
+                                    horizontal: false,
+                                    vertical: true
+                                )
+                                .frame(
+                                    maxWidth: .infinity,
+                                    alignment: .leading
+                                )
                                 .id("bottom")
                         }
                         .frame(height: 150)
                         .onChange(of: console.output) { _, _ in
                             withAnimation {
-                                proxy.scrollTo("bottom", anchor: .bottom)
+                                proxy.scrollTo(
+                                    "bottom",
+                                    anchor: .bottom
+                                )
                             }
                         }
                     }
                 }
             }
+
             .navigationTitle("SharkTweaks")
+
             .overlay {
                 if manager.isBusy {
                     ProgressView()
@@ -172,25 +288,47 @@ struct ContentView: View {
                         .cornerRadius(10)
                 }
             }
-            .alert(startupAlertTitle, isPresented: $showStartupAlert) {
+
+            // MARK: Startup Alert
+
+            .alert(
+                startupAlertTitle,
+                isPresented: $showStartupAlert
+            ) {
                 Button("OK") {
                     exit(0)
                 }
             } message: {
                 Text(startupAlertMessage)
             }
-            .alert("Rename Backup", isPresented: $showRenameAlert) {
+
+            // MARK: Rename Alert
+
+            .alert(
+                "Rename Backup",
+                isPresented: $showRenameAlert
+            ) {
                 TextField("New Name", text: $newBackupName)
 
                 Button("Cancel", role: .cancel) {}
 
                 Button("Rename") {
-                    if let backup = backupToRename, !newBackupName.isEmpty {
-                        manager.renameBackup(backup, to: newBackupName)
+                    if let backup = backupToRename,
+                       !newBackupName.isEmpty {
+                        manager.renameBackup(
+                            backup,
+                            to: newBackupName
+                        )
                     }
                 }
             }
-            .alert("Delete Backup?", isPresented: $showDeleteAlert) {
+
+            // MARK: Delete Alert
+
+            .alert(
+                "Delete Backup?",
+                isPresented: $showDeleteAlert
+            ) {
                 Button("Cancel", role: .cancel) {}
 
                 Button("Delete", role: .destructive) {
@@ -199,11 +337,20 @@ struct ContentView: View {
                     }
                 }
             }
+
+            // MARK: Message Alert
+
             .alert(
                 "SharkTweaks",
                 isPresented: Binding(
-                    get: { manager.message != nil },
-                    set: { if !$0 { manager.message = nil } }
+                    get: {
+                        manager.message != nil
+                    },
+                    set: {
+                        if !$0 {
+                            manager.message = nil
+                        }
+                    }
                 )
             ) {
                 Button("OK", role: .cancel) {
@@ -212,6 +359,9 @@ struct ContentView: View {
             } message: {
                 Text(manager.message ?? "")
             }
+
+            // MARK: Startup
+
             .onAppear {
                 realModel = getRealModel()
 
@@ -223,26 +373,41 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Real Hardware Model
+    // MARK: Real Hardware Model
 
     private func getRealModel() -> String {
         var size = 0
 
-        guard sysctlbyname("hw.machine", nil, &size, nil, 0) == 0,
-              size > 0 else {
+        guard sysctlbyname(
+            "hw.machine",
+            nil,
+            &size,
+            nil,
+            0
+        ) == 0,
+        size > 0 else {
             return "Unknown"
         }
 
-        var machine = [CChar](repeating: 0, count: size)
+        var machine = [CChar](
+            repeating: 0,
+            count: size
+        )
 
-        guard sysctlbyname("hw.machine", &machine, &size, nil, 0) == 0 else {
+        guard sysctlbyname(
+            "hw.machine",
+            &machine,
+            &size,
+            nil,
+            0
+        ) == 0 else {
             return "Unknown"
         }
 
         return String(cString: machine)
     }
 
-    // MARK: - Startup Check
+    // MARK: Startup Check
 
     private func performStartupCheck() {
         let version = ProcessInfo.processInfo.operatingSystemVersion
@@ -270,8 +435,12 @@ struct ContentView: View {
 
         if handle > 0 {
             manager.releaseExtension(handle)
+
             console.start()
+
             manager.loadCurrentState()
+            manager.loadFootnote()
+
         } else {
             startupAlertTitle = "Sandbox Escape Failed"
 
