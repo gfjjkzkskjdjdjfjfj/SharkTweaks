@@ -1,21 +1,10 @@
-//
-//  RespringView.swift
-//  worse_query
-//
-//  Created by Taj C on 8/20/26.
-//
-
 import SwiftUI
 import WebKit
 
-// ============================================================================
-// MARK: - HTML/JS документ для Respring
-// ============================================================================
 let respringDocument = """
 <!DOCTYPE html>
 <html>
     <body>
-        <!--  big credit to @neonmodder123  -->
         <iframe id="frame" srcdoc="" sandbox="allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-presentation allow-scripts"></iframe>
         <script>
             const frame = document.getElementById('frame');
@@ -49,13 +38,10 @@ let respringDocument = """
 </html>
 """
 
-// ============================================================================
-// MARK: - WKWebView обертка
-// ============================================================================
 struct RespringView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView()
-        WKWebpagePreferences().allowsContentJavaScript = true
+        webView.isHidden = true
         return webView
     }
 
