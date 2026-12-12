@@ -6,11 +6,22 @@
 //
 
 import SwiftUI
+import WebKit
 
 struct ContentView: View {
     @StateObject private var console = Console()
     @State private var sandboxHandle: Int64?
     @State private var path = "/private/var/mobile/Containers/Shared/AppGroup/"
+    
+    // Состояние для работы с моделью
+    @State private var modelNameInput = ""
+    @State private var currentModelName = ""
+    
+    // Состояние для WebView Respring
+    @State private var showRespringWebView = false
+    
+    // Путь к MobileGestalt (на iOS 27)
+    let mobileGestaltPath = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist"
     
     var body: some View {
         NavigationStack {
@@ -34,6 +45,31 @@ struct ContentView: View {
                         sandboxHandle = -255
                     }
                     .disabled(sandboxHandle ?? -255 < 0)
+                }
+                
+                // НОВАЯ СЕКЦИЯ: Spoof Model Name
+                Section("Spoof Model Name") {
+                    HStack {
+                        Text("Current:")
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text(currentModelName.isEmpty ? "Unknown" : currentModelName)
+                            .font(.system(.footnote, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
+                    
+                    TextField("New Model Name", text: $modelNameInput)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                    
+                    Button("Apply Model Name") {
+                        applyModelName(modelNameInput)
+                    }
+                    .disabled(modelNameInput.isEmpty)
+                    
+                    Button("Respring (WebView Method)") {
+                        showRespringWebView = true
+                    }
                 }
                 
                 Section("Utilities") {
@@ -80,9 +116,84 @@ struct ContentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear() {
                 console.start()
+                // Подтягиваем текущее название модели при запуске
+                fetchCurrentModelName()
+            }
+            // Скрытый WebView для Respring
+            .sheet(isPresented: $showRespringWebView) {
+                RespringWebView()
+                    .frame(width: 0, height: 0)
+                    .onAppear {
+                        print("[*] Respring WebView triggered")
+                    }
             }
         }
     }
+    
+    // MARK: - Логика работы с MobileGestalt
+    
+    /// Читает текущее название модели из MobileGestalt
+    func fetchCurrentModelName() {
+        if let data = try? Data(contentsOf: URL(fileURLWithPath: mobileGestaltPath)),
+           let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+           let cacheExtra = plist["CacheExtra"] as? [String: Any],
+           let artwork = cacheExtra["oPeik/9e8lQWMszEjbPzng"] as? [String: Any],
+           let name = artwork["ArtworkDeviceProductDescription"] as? String {
+            currentModelName = name
+            modelNameInput = name
+            print("[*] Current model from Gestalt: \(name)")
+            return
+        }
+        
+        let fallbackName = UIDevice.current.model
+        currentModelName = fallbackName
+        modelNameInput = fallbackName
+        print("[!] Fallback to UIDevice: \(fallbackName) (MobileGestalt not accessible)")
+    }
+    
+    /// Применяет новое имя модели и пишет лог
+    func applyModelName(_ newName: String) {
+        print("[*] Attempting to apply model name: \(newName)")
+        
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: mobileGestaltPath)),
+              var plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+            print("[-] Failed to read MobileGestalt")
+            return
+        }
+        
+        guard var cacheExtra = plist["CacheExtra"] as? [String: Any],
+              var artwork = cacheExtra["oPeik/9e8lQWMszEjbPzng"] as? [String: Any] else {
+            print("[-] Failed to find Artwork dictionary")
+            return
+        }
+        
+        artwork["ArtworkDeviceProductDescription"] = newName
+        cacheExtra["oPeik/9e8lQWMszEjbPzng"] = artwork
+        cacheExtra["Z/dqyWS6OZTRy10UcmUAhw"] = newName
+        cacheExtra["bbtR9jQx50Fv5Af/affNtA"] = newName
+        
+        plist["CacheExtra"] = cacheExtra
+        
+        guard let newData = try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0) else {
+            print("[-] Failed to serialize plist")
+            return
+        }
+        
+        do {
+            try newData.write(to: URL(fileURLWithPath: mobileGestaltPath))
+            print("[+] Successfully wrote new model name to MobileGestalt")
+            currentModelName = newName
+            print("[!] Note: You may need to Respring or Reboot for changes to take effect.")
+        } catch {
+            print("[-] Failed to write file: \(error.localizedDescription)")
+        }
+    }
+    
+    // ... (функции leakPaths, listPaths, consumeExtension, releaseExtension остаются без изменений, 
+    //      как в твоем последнем сообщении) ...
+    
+    // ВАЖНО: Убедись, что функция consumeExtension у тебя использует реальный путь группы,
+    // как мы обсуждали ранее (с обрезкой пути от LiveContainer).
     
     func leakPaths(_ filter: String) {
         let files = FileManager.default
@@ -184,13 +295,9 @@ struct ContentView: View {
             useAltFlags = false
         }
         
-        // ==========================================
-        // ПОЛУЧАЕМ ИМЯ ГРУППЫ ИЗ OBJC-ФУНКЦИИ
-        // ==========================================
         var groupName = "group.io.kitik.worsequery" // fallback
         if let cStr = worse_query_get_app_group() {
             let fullPath = cStr as String
-            // Если LiveContainer вернул длинный путь, берем только имя группы
             if fullPath.contains("/") {
                 groupName = fullPath.components(separatedBy: "/").last ?? "group.io.kitik.worsequery"
             } else {
@@ -224,4 +331,49 @@ struct ContentView: View {
         worse_query_release(handle)
         print("released sandbox extension!")
     }
+}
+
+// ==========================================
+// КЛАСС ДЛЯ RESPRING ЧЕРЕЗ WEBVIEW
+// ==========================================
+struct RespringWebView: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView {
+        let webView = WKWebView()
+        webView.isHidden = true
+        
+        // HTML с JavaScript, который вызывает resource exhaustion
+        // Метод взят из Erosion (neonmodder123)
+        let html = """
+        <html>
+        <body>
+        <script>
+        function trigger() {
+            for (let i = 0; i < 500; i++) {
+                let d = document.createElement('div');
+                d.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: red;';
+                document.body.appendChild(d);
+            }
+            
+            setInterval(() => {
+                try {
+                    navigator.share({ title: 'x', text: 'x'.repeat(100000) });
+                } catch(e) {}
+                
+                try {
+                    let arr = new Uint8Array(1024 * 1024 * 10);
+                    crypto.getRandomValues(arr);
+                } catch(e) {}
+            }, 0);
+        }
+        trigger();
+        </script>
+        </body>
+        </html>
+        """
+        
+        webView.loadHTMLString(html, baseURL: nil)
+        return webView
+    }
+    
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
