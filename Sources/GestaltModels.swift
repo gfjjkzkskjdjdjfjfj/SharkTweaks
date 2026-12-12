@@ -1,19 +1,24 @@
 import Foundation
 
+// НОВЫЙ ENUM ДЛЯ LIQUID GLASS
+enum LiquidGlassMode: String, CaseIterable, Identifiable {
+    case system = "Default"
+    case full = "Full Effects"
+    case reduced = "Reduced"
+    var id: String { rawValue }
+}
+
 struct GestaltPreset: Identifiable {
     let id: String
     let title: String
     let description: String
     let keys: [String]
     let customValue: Any?
-    let isInverted: Bool // Если true, то выключение твика возвращает 1, а включение ставит 0 (как в Parallax)
+    let isInverted: Bool
     
     static let all: [GestaltPreset] = [
         GestaltPreset(id: "parallax", title: "Disable Wallpaper Parallax", description: "Stop the wallpaper from moving with device motion.", keys: ["UIParallaxCapability"], customValue: NSNumber(value: 0), isInverted: true),
-        
-        // Liquid Glass: Включение = 0 (Full Effects), Выключение = удалить ключ (система решает сама) или 1 (Low Power).
-        // Для простоты: Включено = Full Effects (0), Выключено = Low Power (1).
-        GestaltPreset(id: "liquidglass", title: "Full Liquid Glass Effects", description: "Force high-fidelity rendering (disable low-power mode).", keys: ["SAGvsp6O6kAQ4fEfDJpC4Q"], customValue: NSNumber(value: 0), isInverted: false),
+        // Прессет liquidglass убран отсюда, так как мы сделаем для него отдельный Picker
         
         GestaltPreset(id: "aod", title: "Always-On Display (AOD)", description: "Enable AOD capability (requires compatible hardware).", keys: ["2OOJf1VhaM7NxfRok3HbWQ", "j8/Omm6s1lsmTDFsXjsBfA"], customValue: nil, isInverted: false),
         GestaltPreset(id: "aodVibrancy", title: "AOD Vibrancy", description: "Adjust Always-On rendering capabilities.", keys: ["ykpu7qyhqFweVMKtxNylWA"], customValue: nil, isInverted: false),
