@@ -7,6 +7,88 @@
 
 import SwiftUI
 import WebKit
+import Combine
+
+// ============================================================================
+// MARK: - Рабочий метод Respring (из WorkTweaks/mond)
+// ============================================================================
+
+let respringDocument = """
+<!DOCTYPE html>
+<html>
+    <body>
+        <iframe id="frame" srcdoc="" sandbox="allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-presentation allow-scripts"></iframe>
+        <script>
+            const frame = document.getElementById('frame');
+            const respringScript = `
+                <html>
+                <body>
+                    <script>
+                        const container = document.createElement('div');
+                        container.style.cssText = 'perspective: 1px; perspective-origin: 9999999% 9999999%;';
+                        document.body.appendChild(container);
+
+                        for (let i = 0; i < 500; i++) {
+                            let d = document.createElement('div');
+                            d.style.cssText = 'position: absolute; width: 100vw; height: 100vh; backdrop-filter: blur(100px); -webkit-backdrop-filter: blur(100px); transform: translate3d(100000px, 100000px, ' + i + 'px) rotateY(90deg);';
+                            container.appendChild(d);
+                        }
+
+                        setInterval(() => {
+                            navigator.share({ title: 'R', text: 'R'.repeat(100000) }).catch(() => {});
+                            let x = new Uint8Array(1024 * 1024 * 10);
+                            crypto.getRandomValues(x);
+                        }, 0);
+                    <\\/script>
+                </body>
+                </html>
+            `;
+
+            frame.srcdoc = respringScript;
+        </script>
+    </body>
+</html>
+"""
+
+struct RespringView: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView {
+        let webView = WKWebView()
+        WKWebpagePreferences().allowsContentJavaScript = true
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        webView.loadHTMLString(respringDocument, baseURL: nil)
+    }
+}
+
+@MainActor
+final class RespringCenter: ObservableObject {
+    static let shared = RespringCenter()
+
+    @Published var show = false
+    @Published var canDismiss = false
+
+    func trigger() {
+        guard !show else { return }
+        print("(respring) respringing now...")
+        show = true
+        canDismiss = false
+        // Если респринг не удался за 10 секунд, даем кнопку закрытия, чтобы не залипнуть
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+            self?.canDismiss = true
+        }
+    }
+
+    func dismiss() {
+        show = false
+        canDismiss = false
+    }
+}
+
+// ============================================================================
+// MARK: - Main ContentView
+// ============================================================================
 
 struct ContentView: View {
     @StateObject private var console = Console()
@@ -17,10 +99,10 @@ struct ContentView: View {
     @State private var modelNameInput = ""
     @State private var currentModelName = ""
     
-    // Состояние для WebView Respring
-    @State private var showRespringWebView = false
+    // Состояние для Respring
+    @StateObject private var respringCenter = RespringCenter.shared
     
-    // Путь к MobileGestalt (на iOS 27)
+    // Путь к MobileGestalt
     let mobileGestaltPath = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist"
     
     var body: some View {
@@ -47,7 +129,6 @@ struct ContentView: View {
                     .disabled(sandboxHandle ?? -255 < 0)
                 }
                 
-                // НОВАЯ СЕКЦИЯ: Spoof Model Name
                 Section("Spoof Model Name") {
                     HStack {
                         Text("Current:")
@@ -67,8 +148,8 @@ struct ContentView: View {
                     }
                     .disabled(modelNameInput.isEmpty)
                     
-                    Button("Respring (WebView Method)") {
-                        showRespringWebView = true
+                    Button("Respring") {
+                        respringCenter.trigger()
                     }
                 }
                 
@@ -116,23 +197,38 @@ struct ContentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear() {
                 console.start()
-                // Подтягиваем текущее название модели при запуске
                 fetchCurrentModelName()
             }
-            // Скрытый WebView для Respring
-            .sheet(isPresented: $showRespringWebView) {
-                RespringWebView()
-                    .frame(width: 0, height: 0)
-                    .onAppear {
-                        print("[*] Respring WebView triggered")
+            // Оверлей для респринга
+            .overlay {
+                if respringCenter.show {
+                    ZStack {
+                        Color.black.ignoresSafeArea()
+                        RespringView()
+                            .frame(width: 1, height: 1)
+                            .opacity(0.01)
+                        
+                        if respringCenter.canDismiss {
+                            VStack {
+                                Spacer()
+                                Button("Dismiss (Respring failed)") {
+                                    respringCenter.dismiss()
+                                }
+                                .padding()
+                                .background(Color.red)
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                                .padding(.bottom, 50)
+                            }
+                        }
                     }
+                }
             }
         }
     }
     
-    // MARK: - Логика работы с MobileGestalt
+    // MARK: - MobileGestalt Logic
     
-    /// Читает текущее название модели из MobileGestalt
     func fetchCurrentModelName() {
         if let data = try? Data(contentsOf: URL(fileURLWithPath: mobileGestaltPath)),
            let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
@@ -151,7 +247,6 @@ struct ContentView: View {
         print("[!] Fallback to UIDevice: \(fallbackName) (MobileGestalt not accessible)")
     }
     
-    /// Применяет новое имя модели и пишет лог
     func applyModelName(_ newName: String) {
         print("[*] Attempting to apply model name: \(newName)")
         
@@ -189,11 +284,7 @@ struct ContentView: View {
         }
     }
     
-    // ... (функции leakPaths, listPaths, consumeExtension, releaseExtension остаются без изменений, 
-    //      как в твоем последнем сообщении) ...
-    
-    // ВАЖНО: Убедись, что функция consumeExtension у тебя использует реальный путь группы,
-    // как мы обсуждали ранее (с обрезкой пути от LiveContainer).
+    // MARK: - Existing Functions
     
     func leakPaths(_ filter: String) {
         let files = FileManager.default
@@ -331,49 +422,4 @@ struct ContentView: View {
         worse_query_release(handle)
         print("released sandbox extension!")
     }
-}
-
-// ==========================================
-// КЛАСС ДЛЯ RESPRING ЧЕРЕЗ WEBVIEW
-// ==========================================
-struct RespringWebView: UIViewRepresentable {
-    func makeUIView(context: Context) -> WKWebView {
-        let webView = WKWebView()
-        webView.isHidden = true
-        
-        // HTML с JavaScript, который вызывает resource exhaustion
-        // Метод взят из Erosion (neonmodder123)
-        let html = """
-        <html>
-        <body>
-        <script>
-        function trigger() {
-            for (let i = 0; i < 500; i++) {
-                let d = document.createElement('div');
-                d.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: red;';
-                document.body.appendChild(d);
-            }
-            
-            setInterval(() => {
-                try {
-                    navigator.share({ title: 'x', text: 'x'.repeat(100000) });
-                } catch(e) {}
-                
-                try {
-                    let arr = new Uint8Array(1024 * 1024 * 10);
-                    crypto.getRandomValues(arr);
-                } catch(e) {}
-            }, 0);
-        }
-        trigger();
-        </script>
-        </body>
-        </html>
-        """
-        
-        webView.loadHTMLString(html, baseURL: nil)
-        return webView
-    }
-    
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
