@@ -174,43 +174,50 @@ struct ContentView: View {
 
                 // MARK: Cask Animation Settings
 
-                
-Section {
-    Toggle(
-        "Cask Animation",
-        isOn: $caskStretchEnabled
-    )
+                Section {
+                    Toggle(
+                        "Cask Animation",
+                        isOn: $caskStretchEnabled
+                    )
+                    .caskStretch()
 
-    Picker("Animation Style", selection: $caskAnimationStyle) {
-        Text("Stretch").tag("stretch")
-        Text("Slide").tag("slide")
-    }
-    .pickerStyle(.menu)
-    .disabled(!caskStretchEnabled)
+                    Picker(
+                        "Animation Style",
+                        selection: $caskAnimationStyle
+                    ) {
+                        Text("Stretch").tag("stretch")
+                        Text("Slide").tag("slide")
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(!caskStretchEnabled)
 
-    VStack(alignment: .leading, spacing: 8) {
-        HStack {
-            Text("Animation Duration")
-            Spacer()
-            Text(String(format: "%.1f sec", caskStretchDuration))
-                .foregroundColor(.secondary)
-                .monospacedDigit()
-        }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Animation Duration")
+                            Spacer()
+                            Text(
+                                String(
+                                    format: "%.1f sec",
+                                    caskStretchDuration
+                                )
+                            )
+                            .foregroundColor(.secondary)
+                            .monospacedDigit()
+                        }
 
-        Slider(
-            value: $caskStretchDuration,
-            in: 0.1...2.0,
-            step: 0.1
-        )
-        .disabled(!caskStretchEnabled)
-    }
+                        Slider(
+                            value: $caskStretchDuration,
+                            in: 0.1...2.0,
+                            step: 0.1
+                        )
+                        .disabled(!caskStretchEnabled)
+                    }
 
-} header: {
-    Text("Cask Animation")
-} footer: {
-    Text("Choose how interface elements appear.")
-}
-
+                } header: {
+                    Text("Cask Animation")
+                } footer: {
+                    Text("Choose how interface elements appear.")
+                }
 
                 // MARK: Apply
 
