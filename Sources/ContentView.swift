@@ -365,42 +365,58 @@ struct ContentView: View {
     // MARK: TelephonyUI Search (using hotd0g)
 
     private func scanTelephonyUIWithHotd0g() {
-        isSearchingTelephony = true
-        telephonySearchResult = nil
+    isSearchingTelephony = true
+    telephonySearchResult = nil
+    
+    DispatchQueue.global(qos: .userInitiated).async {
+        let sysCachePath = "/private/var/mobile/Library/Caches"
+        let grant = hd_fid_grant(sysCachePath) as? [AnyHashable: Any] ?? [:]
+        let resolvedPath = grant["resolved"] as? String ?? ""
         
-        DispatchQueue.global(qos: .userInitiated).async {
-            let sysCachePath = "/private/var/mobile/Library/Caches"
-            let grant = hd_fid_grant(sysCachePath) as? [AnyHashable: Any] ?? [:]
-            let resolvedPath = grant["resolved"] as? String ?? sysCachePath
-            
-            var foundDir: String? = nil
-            var fileCount = 0
-            
-            if let listResult = hd_list(resolvedPath) as? [AnyHashable: Any],
-               let entries = listResult["entries"] as? [[AnyHashable: Any]] {
-                for entry in entries {
-                    if let name = entry["name"] as? String, name.hasPrefix("TelephonyUI-") {
-                        foundDir = resolvedPath + "/" + name
-                        
-                        if let innerList = hd_list(foundDir!) as? [AnyHashable: Any],
-                           let innerEntries = innerList["entries"] as? [[AnyHashable: Any]] {
-                            fileCount = innerEntries.count
-                        }
-                        break
-                    }
-                }
-            }
-            
+        // ГЛАВНАЯ ЗАЩИТА ОТ КРАША
+        guard !resolvedPath.isEmpty else {
             DispatchQueue.main.async {
-                isSearchingTelephony = false
-                if let dir = foundDir {
-                    telephonySearchResult = "Found: \(dir) (\(fileCount) files)"
-                } else {
-                    telephonySearchResult = "TelephonyUI-* not found or access denied."
+                self.isSearchingTelephony = false
+                self.telephonySearchResult = "Access denied: resolved path is empty. Check FileProvider bookmark."
+                print("[SharkTweaks] hd_fid_grant returned empty resolved path")
+            }
+            return
+        }
+        
+        var foundDir: String? = nil
+        var fileCount = 0
+        
+        // Теперь resolvedPath гарантированно не пустой
+        if let listResult = hd_list(resolvedPath) as? [AnyHashable: Any],
+           let entries = listResult["entries"] as? [[AnyHashable: Any]] {
+            for entry in entries {
+                if let name = entry["name"] as? String, name.hasPrefix("TelephonyUI-") {
+                    let candidateDir = resolvedPath + "/" + name
+                    
+                    // Проверяем, что candidateDir тоже не пустой
+                    guard !candidateDir.isEmpty else { continue }
+                    
+                    foundDir = candidateDir
+                    
+                    if let innerList = hd_list(candidateDir) as? [AnyHashable: Any],
+                       let innerEntries = innerList["entries"] as? [[AnyHashable: Any]] {
+                        fileCount = innerEntries.count
+                    }
+                    break
                 }
             }
         }
+        
+        DispatchQueue.main.async {
+            self.isSearchingTelephony = false
+            if let dir = foundDir {
+                self.telephonySearchResult = "Found: \(dir) (\(fileCount) files)"
+            } else {
+                self.telephonySearchResult = "TelephonyUI-* not found or access denied."
+            }
+        }
     }
+}
 
     // MARK: Startup Check
 
