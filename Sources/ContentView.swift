@@ -1,14 +1,36 @@
-
 import SwiftUI
 import Darwin
+
+enum ExploitRoute: String, CaseIterable, Identifiable {
+    case worseQuery = "worse_query"
+    case hotd0g = "hotd0g"
+    case pathleak = "pathleak"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .worseQuery:
+            return "worse_query"
+        case .hotd0g:
+            return "hotd0g"
+        case .pathleak:
+            return "pathleak"
+        }
+    }
+}
 
 struct ContentView: View {
     @EnvironmentObject var appMgr: AppManager
     @StateObject private var manager = GestaltManager.shared
     @StateObject private var console = Console()
 
-    @AppStorage("caskStretchEnabled")
-    private var caskStretchEnabled = true
+    @AppStorage("selectedExploitRoute")
+    private var selectedExploitRoute: ExploitRoute = .worseQuery
+
+    // Temporarily disabled Cask Animation toggle:
+    // @AppStorage("caskStretchEnabled")
+    // private var caskStretchEnabled = false
 
     @AppStorage("caskStretchDuration")
     private var caskStretchDuration = 0.5
@@ -34,6 +56,28 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             Form {
+
+                // MARK: Exploit Selection
+
+                Section {
+                    Picker(
+                        "Exploit",
+                        selection: $selectedExploitRoute
+                    ) {
+                        ForEach(ExploitRoute.allCases) { route in
+                            Text(route.title).tag(route)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .onChange(of: selectedExploitRoute) { _, newRoute in
+                        console.append("Selected exploit: \(newRoute.title)")
+                    }
+                    .caskStretch()
+                } header: {
+                    Text("Sandbox Exploit")
+                } footer: {
+                    Text("Default is worse_query. Select hotd0g to use the hotd0g XPC/sandbox route.")
+                }
 
                 // MARK: Device Spoofing
 
@@ -163,7 +207,6 @@ struct ContentView: View {
                                     .foregroundColor(.secondary)
                             }
                         }
-                        .toggleStyle(CaskAnimatedToggleStyle())
                     }
 
                 } header: {
@@ -175,11 +218,11 @@ struct ContentView: View {
                 // MARK: Cask Animation Settings
 
                 Section {
-                    Toggle(
-                        "Cask Animation",
-                        isOn: $caskStretchEnabled
-                    )
-                    .toggleStyle(CaskAnimatedToggleStyle())
+                    // Temporarily disabled toggle:
+                    // Toggle(
+                    //     "Cask Animation",
+                    //     isOn: $caskStretchEnabled
+                    // )
 
                     Picker(
                         "Animation Style",
@@ -189,7 +232,6 @@ struct ContentView: View {
                         Text("Slide").tag("slide")
                     }
                     .pickerStyle(.menu)
-                    .disabled(!caskStretchEnabled)
 
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -210,7 +252,6 @@ struct ContentView: View {
                             in: 0.1...2.0,
                             step: 0.1
                         )
-                        .disabled(!caskStretchEnabled)
                     }
 
                 } header: {
@@ -468,12 +509,18 @@ struct ContentView: View {
             return
         }
 
+        console.start()
+        console.append("Active exploit route: \(selectedExploitRoute.title)")
+
+        if selectedExploitRoute == .hotd0g {
+            runHotd0gStartupEscape()
+            return
+        }
+
         let handle = manager.consumeExtension(manager.mgDir)
 
         if handle > 0 {
             manager.releaseExtension(handle)
-
-            console.start()
 
             manager.loadCurrentState()
             manager.loadFootnote()
@@ -491,6 +538,55 @@ struct ContentView: View {
             """
 
             showStartupAlert = true
+        }
+    }
+
+    private func runHotd0gStartupEscape() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let connectDict = hd_connect() as? [AnyHashable: Any] ?? [:]
+            let connected = connectDict["ok"] as? Bool ?? false
+
+            let grantDict: [AnyHashable: Any]
+            if connected {
+                let targetPath = manager.mgDir
+                let photos = hd_photos_grant(targetPath) as? [AnyHashable: Any] ?? [:]
+                if (photos["ok"] as? Bool) == true {
+                    grantDict = photos
+                } else {
+                    grantDict = hd_fid_grant(targetPath) as? [AnyHashable: Any] ?? [:]
+                }
+            } else {
+                grantDict = [:]
+            }
+
+            let granted = connected && ((grantDict["ok"] as? Bool) == true)
+            let detailError = (grantDict["error"] as? String)
+                ?? (grantDict["detail"] as? String)
+                ?? (connectDict["error"] as? String)
+                ?? "Unknown error"
+
+            let handle = manager.consumeExtension(manager.mgDir)
+            let escaped = granted || handle > 0
+            if handle > 0 {
+                manager.releaseExtension(handle)
+            }
+
+            DispatchQueue.main.async {
+                if escaped {
+                    console.append("hotd0g sandbox escape succeeded")
+                    manager.loadCurrentState()
+                    manager.loadFootnote()
+                } else {
+                    console.append("hotd0g sandbox escape failed: \(detailError)")
+                    startupAlertTitle = "hotd0g Exploit Failed"
+                    startupAlertMessage = """
+                    Something went wrong while running the hotd0g exploit.
+
+                    Details: \(detailError)
+                    """
+                    showStartupAlert = true
+                }
+            }
         }
     }
 }
