@@ -1,5 +1,6 @@
 
 
+
 import SwiftUI
 import Darwin
 
@@ -59,40 +60,17 @@ struct ContentView: View {
                 // MARK: Lock Screen Footnote
 
                 Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Footnote Preview")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                    TextField(
+                        "Enter Lock Screen Footnote",
+                        text: $manager.lockScreenFootnote,
+                        axis: .vertical
+                    )
+                    .lineLimit(2...5)
+                    .textInputAutocapitalization(.sentences)
 
-                        Text(
-                            manager.lockScreenFootnote.isEmpty
-                                ? "No footnote configured"
-                                : manager.lockScreenFootnote
-                        )
-                        .font(.body)
-                        .foregroundColor(
-                            manager.lockScreenFootnote.isEmpty
-                                ? .secondary
-                                : .primary
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .background(.secondary.opacity(0.1))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                        TextField(
-                            "Enter Lock Screen Footnote",
-                            text: $manager.lockScreenFootnote,
-                            axis: .vertical
-                        )
-                        .lineLimit(2...5)
-                        .textInputAutocapitalization(.sentences)
-
-                        Text(manager.footnoteStatus)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.vertical, 4)
+                    Text(manager.footnoteStatus)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
 
                     Button {
                         manager.loadFootnote()
