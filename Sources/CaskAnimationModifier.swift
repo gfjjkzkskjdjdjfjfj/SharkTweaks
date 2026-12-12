@@ -8,15 +8,16 @@ struct CaskStretchModifier: ViewModifier {
     @AppStorage("caskStretchDuration")
     private var duration = 0.5
 
+    @AppStorage("caskAnimationStyle")
+    private var animationStyle = "stretch"
+
     @State private var scaleX: CGFloat = 1.0
+    @State private var slideOffset: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(
-                x: scaleX,
-                y: 1.0,
-                anchor: .center
-            )
+            .scaleEffect(x: scaleX, y: 1.0, anchor: .center)
+            .offset(x: slideOffset)
             .onAppear {
                 playAnimation()
             }
@@ -24,24 +25,40 @@ struct CaskStretchModifier: ViewModifier {
                 if newValue {
                     playAnimation()
                 } else {
-                    scaleX = 1.0
+                    resetAnimation()
+                }
+            }
+            .onChange(of: animationStyle) { _, _ in
+                if enabled {
+                    playAnimation()
                 }
             }
     }
 
     private func playAnimation() {
-        guard enabled else {
-            scaleX = 1.0
-            return
-        }
+        resetAnimation()
 
-        scaleX = 0.01
+        guard enabled else { return }
+
+        switch animationStyle {
+        case "slide":
+            slideOffset = max(UIScreen.main.bounds.width, 320)
+
+        default:
+            scaleX = 0.01
+        }
 
         DispatchQueue.main.async {
             withAnimation(.easeOut(duration: duration)) {
                 scaleX = 1.0
+                slideOffset = 0
             }
         }
+    }
+
+    private func resetAnimation() {
+        scaleX = 1.0
+        slideOffset = 0
     }
 }
 
