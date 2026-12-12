@@ -33,7 +33,6 @@ struct ContentView: View {
                 } header: { Text("Device Spoofing") }
 
                 Section {
-                    // НОВЫЙ PICKER ДЛЯ LIQUID GLASS
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Liquid Glass Effects")
                             .font(.body)
@@ -49,7 +48,11 @@ struct ContentView: View {
                     }
                     .padding(.vertical, 4)
                     
-                    // ОСТАЛЬНЫЕ ПРЕСЕТЫ
+                    Button("Force Disable via SwiftUI Flag") {
+                        manager.forceDisableSwiftUISolarium()
+                    }
+                    .foregroundColor(.blue)
+                    
                     ForEach(GestaltPreset.all) { preset in
                         Toggle(isOn: Binding(
                             get: { manager.activePresets[preset.id] ?? false },
