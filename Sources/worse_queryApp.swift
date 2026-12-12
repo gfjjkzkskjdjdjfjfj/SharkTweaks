@@ -6,24 +6,16 @@ struct worse_queryApp: App {
     
     var body: some Scene {
         WindowGroup {
-            TabView {
-                ContentView()
-                    .tabItem { Label("Logs", systemImage: "terminal") }
-                
-                Text("Tweaks Screen (Not Implemented)")
-                    .tabItem { Label("Tweaks", systemImage: "wrench.and.screwdriver") }
-            }
-            .environmentObject(mgr)
-            .overlay {
-                if mgr.shouldRespring {
-                    ZStack {
-                        Color.black.ignoresSafeArea()
+            ContentView()
+                .environmentObject(mgr)
+                .overlay {
+                    if mgr.shouldRespring {
+                        // ТОЧНО КАК В EROSION: WebView на весь экран, и затемняем его
                         RespringView()
-                            .frame(width: 1, height: 1)
-                            .opacity(0.01)
+                            .brightness(-1.0)
+                            .ignoresSafeArea()
                     }
                 }
-            }
         }
     }
 }
