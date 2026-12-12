@@ -149,7 +149,7 @@ struct ContentView: View {
                     .disabled(modelNameInput.isEmpty)
                     
                     Button("Respring") {
-                        respringCenter.trigger()
+                        mgr.shouldRespring = true 
                     }
                 }
                 
