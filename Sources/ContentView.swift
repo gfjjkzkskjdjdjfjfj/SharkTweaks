@@ -62,8 +62,9 @@ struct ContentView: View {
                         text: $manager.lockScreenFootnote,
                         axis: .vertical
                     )
-                    .lineLimit(2...5)
+                    .lineLimit(1...5)
                     .textInputAutocapitalization(.sentences)
+
                     Button {
                         manager.loadFootnote()
                     } label: {
@@ -421,4 +422,4 @@ struct ContentView: View {
             showStartupAlert = true
         }
     }
-} 
+}
