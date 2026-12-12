@@ -421,4 +421,4 @@ struct ContentView: View {
             showStartupAlert = true
         }
     }
-} удали в lock screen footnote хуйнб «loaded successfully» она занимает много места и удали force disable via swiftui flag
+} 
