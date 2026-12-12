@@ -163,7 +163,7 @@ struct ContentView: View {
                                     .foregroundColor(.secondary)
                             }
                         }
-                        .caskStretch()
+                        .toggleStyle(CaskAnimatedToggleStyle())
                     }
 
                 } header: {
@@ -179,7 +179,7 @@ struct ContentView: View {
                         "Cask Animation",
                         isOn: $caskStretchEnabled
                     )
-                    .caskStretch()
+                    .toggleStyle(CaskAnimatedToggleStyle())
 
                     Picker(
                         "Animation Style",
