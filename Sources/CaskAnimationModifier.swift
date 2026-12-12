@@ -1,50 +1,46 @@
 
-
 import SwiftUI
 
 struct CaskStretchModifier: ViewModifier {
     @AppStorage("caskStretchEnabled")
     private var enabled = true
 
-    @State private var visible = false
+    @State private var scaleX: CGFloat = 1.0
 
     private let duration: Double = 0.5
 
     func body(content: Content) -> some View {
         content
             .scaleEffect(
-                enabled && !visible
-                    ? CGAffineTransform(scaleX: 0.01, y: 1.0).scaleX
-                    : 1.0,
+                x: scaleX,
+                y: 1.0,
                 anchor: .center
             )
             .onAppear {
-                guard enabled else {
-                    visible = true
-                    return
-                }
-
-                visible = false
-
-                DispatchQueue.main.async {
-                    withAnimation(.easeOut(duration: duration)) {
-                        visible = true
-                    }
-                }
+                playAnimation()
             }
             .onChange(of: enabled) { _, newValue in
                 if newValue {
-                    visible = false
-
-                    DispatchQueue.main.async {
-                        withAnimation(.easeOut(duration: duration)) {
-                            visible = true
-                        }
-                    }
+                    playAnimation()
                 } else {
-                    visible = true
+                    scaleX = 1.0
                 }
             }
+    }
+
+    private func playAnimation() {
+        guard enabled else {
+            scaleX = 1.0
+            return
+        }
+
+        scaleX = 0.01
+
+        DispatchQueue.main.async {
+            withAnimation(.easeOut(duration: duration)) {
+                scaleX = 1.0
+            }
+        }
     }
 }
 
