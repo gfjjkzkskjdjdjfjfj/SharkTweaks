@@ -198,7 +198,7 @@ class GestaltManager: ObservableObject {
         loadBackups()
     }
     
-    private func consumeExtension(_ path: String) -> Int64 {
+     func consumeExtension(_ path: String) -> Int64 {
         let majorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
         let isAppGroupPath = path.contains("/var/mobile/Containers/Shared/AppGroup")
         let useAltFlags = (majorVersion == 26) && isAppGroupPath
@@ -211,7 +211,7 @@ class GestaltManager: ObservableObject {
         return worse_query(path, groupName, useAltFlags, false)
     }
     
-    private func releaseExtension(_ handle: Int64) {
+    func releaseExtension(_ handle: Int64) {
         if handle > 0 { worse_query_release(handle) }
     }
 }
