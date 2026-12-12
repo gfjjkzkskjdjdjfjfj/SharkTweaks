@@ -36,6 +36,14 @@ NSDictionary *hd_grant(NSString *path);         // the bug: resolve a caller boo
 NSDictionary *hd_status(NSString *path);
 NSDictionary *hd_list(NSString *path);
 NSDictionary *hd_read(NSString *path, unsigned long long offset, unsigned long long maxBytes);
+NSDictionary *hd_write(NSString *path, NSData *data);
+NSDictionary *hd_remove(NSString *path);
+NSDictionary *hd_mkdir(NSString *path);
+NSDictionary *hd_read_plist(NSString *path);
+NSDictionary *hd_open_app(NSString *bundleID);
+NSDictionary *hd_png_to_cpbitmap(NSData *pngData);
+NSDictionary *hd_cpbitmap_size(NSString *path);
+NSArray<NSString *> *hd_search_inodes(NSString *substr);
 
 NSDictionary *hd_identity(void);
 
