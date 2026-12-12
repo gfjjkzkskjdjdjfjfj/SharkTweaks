@@ -9,11 +9,13 @@ class GestaltManager: ObservableObject {
     @Published var backups: [GestaltBackup] = []
     @Published var activePresets: [String: Bool] = [:]
     
-    // Пути к MobileGestalt
+    @Published var currentModelName = "Unknown"
+    @Published var newModelName = ""
+    
     let mgDir = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/"
     let mgFile = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist"
     
-    private let backupsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("GestaltBackups")
+    private let backupsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("SharkTweaksBackups")
     
     init() {
         createBackupsDirIfNeeded()
@@ -45,24 +47,35 @@ class GestaltManager: ObservableObject {
            let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
            let cacheExtra = plist["CacheExtra"] as? [String: Any] {
             
-            var newState: [String: Bool] = [:]
-            for preset in GestaltPreset.all {
-                if let key = preset.keys.first, cacheExtra[key] != nil {
-                    if preset.id == "parallax" {
-                        let val = cacheExtra[key] as? Int
-                        newState[preset.id] = (val == 0) // 0 значит включено (параллакс выключен)
-                    } else {
-                        newState[preset.id] = true
-                    }
-                } else {
-                    newState[preset.id] = false
+            DispatchQueue.main.async {
+                // Читаем имя модели
+                if let artwork = cacheExtra["oPeik/9e8lQWMszEjbPzng"] as? [String: Any],
+                   let name = artwork["ArtworkDeviceProductDescription"] as? String {
+                    self.currentModelName = name
+                    self.newModelName = name
                 }
+                
+                // Читаем пресеты
+                var newState: [String: Bool] = [:]
+                for preset in GestaltPreset.all {
+                    if let key = preset.keys.first, let val = cacheExtra[key] {
+                        if preset.id == "parallax" {
+                            newState[preset.id] = ((val as? Int) == 0)
+                        } else if preset.id == "liquidglass" {
+                            newState[preset.id] = ((val as? Int) == 0) // 0 значит Full Effects включен
+                        } else {
+                            newState[preset.id] = true
+                        }
+                    } else {
+                        newState[preset.id] = false
+                    }
+                }
+                self.activePresets = newState
             }
-            DispatchQueue.main.async { self.activePresets = newState }
         }
     }
     
-    func applyPresets(selections: [String: Bool], completion: @escaping (Bool) -> Void) {
+    func applyChanges() {
         isBusy = true
         
         DispatchQueue.global(qos: .userInitiated).async {
@@ -73,39 +86,52 @@ class GestaltManager: ObservableObject {
             }
             
             guard handle > 0 else {
-                DispatchQueue.main.async { self.message = "Failed to get sandbox access for writing." }
-                completion(false)
+                DispatchQueue.main.async { self.message = "Failed to get sandbox access." }
                 return
             }
             
             do {
                 let data = try Data(contentsOf: URL(fileURLWithPath: self.mgFile))
                 
-                // 1. АВТОБЭКАП ПЕРЕД ПРИМЕНЕНИЕМ
+                // 1. АВТОБЭКАП
                 let formatter = DateFormatter()
                 formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
                 let backupName = "AutoBackup_\(formatter.string(from: Date())).plist"
                 try data.write(to: self.backupsDir.appendingPathComponent(backupName))
                 
-                // 2. ЧТЕНИЕ И ИЗМЕНЕНИЕ
+                // 2. ИЗМЕНЕНИЕ
                 guard var plist = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
                       var cacheExtra = plist["CacheExtra"] as? [String: Any] else {
                     DispatchQueue.main.async { self.message = "Invalid MobileGestalt format." }
-                    completion(false)
                     return
                 }
                 
+                // Применяем имя модели
+                let nameToApply = self.newModelName
+                if !nameToApply.isEmpty {
+                    var artwork = cacheExtra["oPeik/9e8lQWMszEjbPzng"] as? [String: Any] ?? [:]
+                    artwork["ArtworkDeviceProductDescription"] = nameToApply
+                    cacheExtra["oPeik/9e8lQWMszEjbPzng"] = artwork
+                    cacheExtra["Z/dqyWS6OZTRy10UcmUAhw"] = nameToApply
+                    cacheExtra["bbtR9jQx50Fv5Af/affNtA"] = nameToApply
+                }
+                
+                // Применяем твики
                 for preset in GestaltPreset.all {
-                    let isEnabled = selections[preset.id] ?? false
+                    let isEnabled = self.activePresets[preset.id] ?? false
+                    
                     if isEnabled {
                         let value = preset.customValue ?? NSNumber(value: 1)
                         for key in preset.keys { cacheExtra[key] = value }
                     } else {
+                        // Если выключено, возвращаем дефолт или удаляем
                         for key in preset.keys {
                             if preset.id == "parallax" {
-                                cacheExtra[key] = NSNumber(value: 1) // Возвращаем параллакс
+                                cacheExtra[key] = NSNumber(value: 1)
+                            } else if preset.id == "liquidglass" {
+                                cacheExtra[key] = NSNumber(value: 1) // Low power
                             } else {
-                                cacheExtra.removeValue(forKey: key) // Удаляем добавленный ключ
+                                cacheExtra.removeValue(forKey: key)
                             }
                         }
                     }
@@ -118,12 +144,11 @@ class GestaltManager: ObservableObject {
                 
                 DispatchQueue.main.async {
                     self.loadBackups()
-                    self.message = "Presets applied successfully. Please respring."
+                    self.currentModelName = nameToApply
+                    self.message = "Changes applied. Please respring."
                 }
-                completion(true)
             } catch {
-                DispatchQueue.main.async { self.message = "Failed to apply: \(error.localizedDescription)" }
-                completion(false)
+                DispatchQueue.main.async { self.message = "Failed: \(error.localizedDescription)" }
             }
         }
     }
@@ -136,48 +161,19 @@ class GestaltManager: ObservableObject {
                 if handle > 0 { self.releaseExtension(handle) }
                 DispatchQueue.main.async { self.isBusy = false }
             }
-            
-            guard handle > 0 else {
-                DispatchQueue.main.async { self.message = "Failed to get sandbox access for restore." }
-                return
-            }
+            guard handle > 0 else { return }
             
             do {
                 let data = try Data(contentsOf: backup.url)
-                // Создаем бэкап текущего состояния перед восстановлением
-                let currentData = try Data(contentsOf: URL(fileURLWithPath: self.mgFile))
-                let formatter = DateFormatter()
-                formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-                let backupName = "PreRestore_\(formatter.string(from: Date())).plist"
-                try currentData.write(to: self.backupsDir.appendingPathComponent(backupName))
-                
-                // Восстанавливаем
                 try data.write(to: URL(fileURLWithPath: self.mgFile))
-                
                 DispatchQueue.main.async {
                     self.loadBackups()
-                    self.message = "Backup restored successfully. Please respring."
+                    self.loadCurrentState()
+                    self.message = "Backup restored. Please respring."
                 }
             } catch {
                 DispatchQueue.main.async { self.message = "Restore failed: \(error.localizedDescription)" }
             }
-        }
-    }
-    
-    func createBackup(name: String? = nil) {
-        let handle = consumeExtension(mgDir)
-        defer { if handle > 0 { releaseExtension(handle) } }
-        guard handle > 0 else { return }
-        
-        do {
-            let data = try Data(contentsOf: URL(fileURLWithPath: mgFile))
-            let formatter = DateFormatter()
-            formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-            let finalName = name ?? "Backup_\(formatter.string(from: Date()))"
-            try data.write(to: backupsDir.appendingPathComponent("\(finalName).plist"))
-            loadBackups()
-        } catch {
-            message = "Backup failed: \(error.localizedDescription)"
         }
     }
     
@@ -192,7 +188,6 @@ class GestaltManager: ObservableObject {
         loadBackups()
     }
     
-    // Хелперы для получения доступа
     private func consumeExtension(_ path: String) -> Int64 {
         let majorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
         let isAppGroupPath = path.contains("/var/mobile/Containers/Shared/AppGroup")
