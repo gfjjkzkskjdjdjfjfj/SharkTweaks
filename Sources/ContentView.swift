@@ -1,3 +1,4 @@
+
 import SwiftUI
 import Darwin
 
@@ -5,6 +6,9 @@ struct ContentView: View {
     @EnvironmentObject var appMgr: AppManager
     @StateObject private var manager = GestaltManager.shared
     @StateObject private var console = Console()
+
+    @AppStorage("caskStretchEnabled")
+    private var caskStretchEnabled = true
 
     @State private var realModel = "Loading..."
 
@@ -35,6 +39,7 @@ struct ContentView: View {
                             .foregroundColor(.secondary)
                             .textSelection(.enabled)
                     }
+                    .caskStretch()
 
                     HStack {
                         Text("Current Model")
@@ -42,6 +47,7 @@ struct ContentView: View {
                         Text(manager.currentModelName)
                             .foregroundColor(.secondary)
                     }
+                    .caskStretch()
 
                     TextField(
                         "New Model Name",
@@ -49,6 +55,7 @@ struct ContentView: View {
                     )
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
+                    .caskStretch()
 
                 } header: {
                     Text("Device Spoofing")
@@ -64,6 +71,7 @@ struct ContentView: View {
                     )
                     .lineLimit(1...5)
                     .textInputAutocapitalization(.sentences)
+                    .caskStretch()
 
                     Button {
                         manager.loadFootnote()
@@ -71,6 +79,7 @@ struct ContentView: View {
                         Label("Reload Footnote", systemImage: "arrow.clockwise")
                     }
                     .disabled(manager.isBusy)
+                    .caskStretch()
 
                     Button {
                         manager.applyFootnote()
@@ -78,6 +87,7 @@ struct ContentView: View {
                         Label("Apply Footnote", systemImage: "checkmark.circle.fill")
                     }
                     .disabled(manager.isBusy)
+                    .caskStretch()
 
                     Button {
                         manager.restoreLastFootnoteBackup()
@@ -88,6 +98,7 @@ struct ContentView: View {
                         manager.isBusy ||
                         manager.footnoteBackups.isEmpty
                     )
+                    .caskStretch()
 
                     HStack {
                         Text("Footnote Backups")
@@ -95,6 +106,7 @@ struct ContentView: View {
                         Text("\(manager.footnoteBackups.count)")
                             .foregroundColor(.secondary)
                     }
+                    .caskStretch()
 
                 } header: {
                     Text("Lock Screen Footnote")
@@ -124,6 +136,7 @@ struct ContentView: View {
                             .foregroundColor(.secondary)
                     }
                     .padding(.vertical, 4)
+                    .caskStretch()
 
                     ForEach(GestaltPreset.all) { preset in
                         Toggle(
@@ -144,12 +157,36 @@ struct ContentView: View {
                                     .foregroundColor(.secondary)
                             }
                         }
+                        .caskStretch()
                     }
 
                 } header: {
                     Text("Tweaks")
                 } footer: {
                     Text("A backup is automatically created when you press Apply.")
+                }
+
+                // MARK: Cask Animation Settings
+
+                Section {
+                    Toggle(
+                        "Cask Stretch Animation",
+                        isOn: $caskStretchEnabled
+                    )
+
+                    Text("Animate interface elements using the Cask Stretch effect.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+
+                    HStack {
+                        Text("Animation Duration")
+                        Spacer()
+                        Text("0.5 sec")
+                            .foregroundColor(.secondary)
+                    }
+
+                } header: {
+                    Text("Cask Animation")
                 }
 
                 // MARK: Apply
@@ -159,10 +196,12 @@ struct ContentView: View {
                         manager.applyChanges()
                     }
                     .disabled(manager.isBusy)
+                    .caskStretch()
 
                     Button("Respring") {
                         appMgr.shouldRespring = true
                     }
+                    .caskStretch()
                 }
 
                 // MARK: MobileGestalt Backups
@@ -207,6 +246,7 @@ struct ContentView: View {
                             }
                         }
                         .padding(.vertical, 4)
+                        .caskStretch()
                     }
 
                 } header: {
@@ -241,6 +281,7 @@ struct ContentView: View {
                             }
                         }
                     }
+                    .caskStretch()
                 }
             }
 
