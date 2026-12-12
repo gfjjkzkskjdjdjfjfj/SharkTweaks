@@ -1299,3 +1299,132 @@ NSDictionary *hd_photos_grant(NSString *path) {
     return result;
 }
 
+NSDictionary *hd_write(NSString *path, NSData *data) {
+    if (!path.length || !data) {
+        return @{ @"ok": @NO, @"error": @"invalid arguments" };
+    }
+    int fd = open(path.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) {
+        int err = errno;
+        return @{ @"ok": @NO, @"errnoValue": @(err), @"error": [NSString stringWithUTF8String:strerror(err)] ?: @"open failed" };
+    }
+    const uint8_t *bytes = (const uint8_t *)data.bytes;
+    NSUInteger remaining = data.length;
+    NSUInteger totalWritten = 0;
+    while (remaining > 0) {
+        ssize_t n = write(fd, bytes + totalWritten, remaining);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            int err = errno;
+            close(fd);
+            return @{ @"ok": @NO, @"bytesWritten": @(totalWritten), @"errnoValue": @(err), @"error": [NSString stringWithUTF8String:strerror(err)] ?: @"write failed" };
+        }
+        totalWritten += (NSUInteger)n;
+        remaining -= (NSUInteger)n;
+    }
+    fsync(fd);
+    close(fd);
+    return @{ @"ok": @YES, @"bytesWritten": @(totalWritten) };
+}
+
+NSDictionary *hd_remove(NSString *path) {
+    if (!path.length) return @{ @"ok": @NO, @"error": @"empty path" };
+    NSError *err = nil;
+    BOOL ok = [[NSFileManager defaultManager] removeItemAtPath:path error:&err];
+    if (ok) return @{ @"ok": @YES };
+    return @{ @"ok": @NO, @"error": err.localizedDescription ?: @"remove failed", @"errnoValue": @(errno) };
+}
+
+NSDictionary *hd_mkdir(NSString *path) {
+    if (!path.length) return @{ @"ok": @NO, @"error": @"empty path" };
+    NSError *err = nil;
+    BOOL ok = [[NSFileManager defaultManager] createDirectoryAtPath:path
+                                        withIntermediateDirectories:YES
+                                                         attributes:nil
+                                                              error:&err];
+    if (ok) return @{ @"ok": @YES };
+    return @{ @"ok": @NO, @"error": err.localizedDescription ?: @"mkdir failed", @"errnoValue": @(errno) };
+}
+
+NSDictionary *hd_read_plist(NSString *path) {
+    if (!path.length) return @{ @"ok": @NO, @"error": @"empty path" };
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    if (!data) return @{ @"ok": @NO, @"error": @"read failed", @"errnoValue": @(errno) };
+    NSError *err = nil;
+    id obj = [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:&err];
+    if (!obj || ![obj isKindOfClass:[NSDictionary class]]) {
+        return @{ @"ok": @NO, @"error": err.localizedDescription ?: @"not a plist dict" };
+    }
+    return @{ @"ok": @YES, @"plist": obj };
+}
+
+NSDictionary *hd_open_app(NSString *bundleID) {
+    if (!bundleID.length) return @{ @"ok": @NO, @"error": @"empty bundleID" };
+    Class wsClass = NSClassFromString(@"LSApplicationWorkspace");
+    if (!wsClass) return @{ @"ok": @NO, @"error": @"LSApplicationWorkspace missing" };
+    SEL defSel = NSSelectorFromString(@"defaultWorkspace");
+    SEL openSel = NSSelectorFromString(@"openApplicationWithBundleID:");
+    if (![wsClass respondsToSelector:defSel]) return @{ @"ok": @NO, @"error": @"defaultWorkspace missing" };
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+    id ws = [wsClass performSelector:defSel];
+    if (!ws || ![ws respondsToSelector:openSel]) return @{ @"ok": @NO, @"error": @"openApplicationWithBundleID missing" };
+    BOOL (*fn)(id, SEL, NSString *) = (BOOL (*)(id, SEL, NSString *))[ws methodForSelector:openSel];
+    BOOL ok = fn(ws, openSel, bundleID);
+#pragma clang diagnostic pop
+    return @{ @"ok": @(ok) };
+}
+
+#import <UIKit/UIKit.h>
+
+NSDictionary *hd_png_to_cpbitmap(NSData *pngData) {
+    if (!pngData.length) return @{ @"ok": @NO, @"error": @"empty png" };
+    UIImage *img = [UIImage imageWithData:pngData];
+    if (!img) return @{ @"ok": @NO, @"error": @"invalid image" };
+    SEL writeSel = NSSelectorFromString(@"writeToCPBitmapFile:flags:");
+    if (![img respondsToSelector:writeSel]) {
+        return @{ @"ok": @NO, @"error": @"writeToCPBitmapFile:flags: unavailable" };
+    }
+    NSString *tmpPath = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.cpbitmap", NSUUID.UUID.UUIDString]];
+    typedef BOOL (*WriteCPFn)(id, SEL, NSString *, int);
+    WriteCPFn fn = (WriteCPFn)[img methodForSelector:writeSel];
+    BOOL ok = fn(img, writeSel, tmpPath, 1);
+    if (!ok) {
+        return @{ @"ok": @NO, @"error": @"writeToCPBitmapFile returned NO" };
+    }
+    NSData *outData = [NSData dataWithContentsOfFile:tmpPath];
+    [[NSFileManager defaultManager] removeItemAtPath:tmpPath error:nil];
+    if (!outData.length) {
+        return @{ @"ok": @NO, @"error": @"empty cpbitmap output" };
+    }
+    return @{ @"ok": @YES, @"data": outData };
+}
+
+NSDictionary *hd_cpbitmap_size(NSString *path) {
+    if (!path.length) return @{ @"ok": @NO };
+    SEL loadSel = NSSelectorFromString(@"imageWithContentsOfCPBitmapFile:flags:");
+    if (![UIImage respondsToSelector:loadSel]) return @{ @"ok": @NO };
+    typedef UIImage *(*LoadCPFn)(id, SEL, NSString *, int);
+    LoadCPFn fn = (LoadCPFn)[UIImage methodForSelector:loadSel];
+    UIImage *img = fn([UIImage class], loadSel, path, 0);
+    if (!img) return @{ @"ok": @NO };
+    int w = (int)lrint(img.size.width * img.scale);
+    int h = (int)lrint(img.size.height * img.scale);
+    return @{ @"ok": @YES, @"width": @(w), @"height": @(h) };
+}
+
+NSArray<NSString *> *hd_search_inodes(NSString *substr) {
+    if (!substr.length) return @[];
+    if (!gProxy) hd_connect();
+    NSDictionary<NSString *, NSNumber *> *map = BuildInoMap();
+    NSMutableArray<NSString *> *hits = [NSMutableArray array];
+    for (NSString *p in map) {
+        if ([p rangeOfString:substr options:NSCaseInsensitiveSearch].location != NSNotFound) {
+            [hits addObject:p];
+            if (hits.count >= 40) break;
+        }
+    }
+    [hits sortUsingSelector:@selector(compare:)];
+    return hits;
+}
+
