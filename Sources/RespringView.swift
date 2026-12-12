@@ -41,7 +41,8 @@ let respringDocument = """
 struct RespringView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView()
-        webView.isHidden = true
+        webView.isOpaque = false
+        webView.backgroundColor = .black
         return webView
     }
 
