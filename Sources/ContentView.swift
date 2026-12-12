@@ -43,6 +43,13 @@ struct ContentView: View {
                     .disabled(sandboxHandle ?? -255 < 0)
                 }
                 
+                // НОВАЯ СЕКЦИЯ ДЛЯ ПРЕСЕТОВ И БЭКАПОВ
+                Section("Tools") {
+                    NavigationLink("Gestalt Presets & Backups") {
+                        GestaltView()
+                    }
+                }
+                
                 Section("Spoof Model Name") {
                     HStack {
                         Text("Current:")
@@ -190,7 +197,8 @@ struct ContentView: View {
         }
     }
     
-    // ... (ТУТ ОСТАЛЬНЫЕ ФУНКЦИИ: leakPaths, listPaths, consumeExtension, releaseExtension - ОСТАВЬ ИХ БЕЗ ИЗМЕНЕНИЙ, ОНИ РАБОЧИЕ)
+    // MARK: - Existing Functions
+    
     func leakPaths(_ filter: String) {
         let files = FileManager.default
         let baselineURL = files.temporaryDirectory.appendingPathComponent(".baseline_\(UUID().uuidString)")
