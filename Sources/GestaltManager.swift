@@ -9,6 +9,9 @@ class GestaltManager: ObservableObject {
     @Published var backups: [GestaltBackup] = []
     @Published var activePresets: [String: Bool] = [:]
     
+    // НОВОЕ: Состояние для Liquid Glass
+    @Published var liquidGlassMode: LiquidGlassMode = .system
+    
     @Published var currentModelName = "Unknown"
     @Published var newModelName = ""
     
@@ -48,21 +51,25 @@ class GestaltManager: ObservableObject {
            let cacheExtra = plist["CacheExtra"] as? [String: Any] {
             
             DispatchQueue.main.async {
-                // Читаем имя модели
                 if let artwork = cacheExtra["oPeik/9e8lQWMszEjbPzng"] as? [String: Any],
                    let name = artwork["ArtworkDeviceProductDescription"] as? String {
                     self.currentModelName = name
                     self.newModelName = name
                 }
                 
-                // Читаем пресеты
+                // Чтение Liquid Glass
+                if let val = cacheExtra["SAGvsp6O6kAQ4fEfDJpC4Q"] as? Int {
+                    self.liquidGlassMode = (val == 0) ? .full : .reduced
+                } else {
+                    self.liquidGlassMode = .system
+                }
+                
+                // Чтение остальных пресетов
                 var newState: [String: Bool] = [:]
                 for preset in GestaltPreset.all {
                     if let key = preset.keys.first, let val = cacheExtra[key] {
                         if preset.id == "parallax" {
                             newState[preset.id] = ((val as? Int) == 0)
-                        } else if preset.id == "liquidglass" {
-                            newState[preset.id] = ((val as? Int) == 0) // 0 значит Full Effects включен
                         } else {
                             newState[preset.id] = true
                         }
@@ -93,20 +100,17 @@ class GestaltManager: ObservableObject {
             do {
                 let data = try Data(contentsOf: URL(fileURLWithPath: self.mgFile))
                 
-                // 1. АВТОБЭКАП
                 let formatter = DateFormatter()
                 formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
                 let backupName = "AutoBackup_\(formatter.string(from: Date())).plist"
                 try data.write(to: self.backupsDir.appendingPathComponent(backupName))
                 
-                // 2. ИЗМЕНЕНИЕ
                 guard var plist = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
                       var cacheExtra = plist["CacheExtra"] as? [String: Any] else {
                     DispatchQueue.main.async { self.message = "Invalid MobileGestalt format." }
                     return
                 }
                 
-                // Применяем имя модели
                 let nameToApply = self.newModelName
                 if !nameToApply.isEmpty {
                     var artwork = cacheExtra["oPeik/9e8lQWMszEjbPzng"] as? [String: Any] ?? [:]
@@ -116,7 +120,17 @@ class GestaltManager: ObservableObject {
                     cacheExtra["bbtR9jQx50Fv5Af/affNtA"] = nameToApply
                 }
                 
-                // Применяем твики
+                // Применение Liquid Glass
+                switch self.liquidGlassMode {
+                case .system:
+                    cacheExtra.removeValue(forKey: "SAGvsp6O6kAQ4fEfDJpC4Q")
+                case .full:
+                    cacheExtra["SAGvsp6O6kAQ4fEfDJpC4Q"] = NSNumber(value: 0)
+                case .reduced:
+                    cacheExtra["SAGvsp6O6kAQ4fEfDJpC4Q"] = NSNumber(value: 1)
+                }
+                
+                // Применение остальных пресетов
                 for preset in GestaltPreset.all {
                     let isEnabled = self.activePresets[preset.id] ?? false
                     
@@ -124,12 +138,9 @@ class GestaltManager: ObservableObject {
                         let value = preset.customValue ?? NSNumber(value: 1)
                         for key in preset.keys { cacheExtra[key] = value }
                     } else {
-                        // Если выключено, возвращаем дефолт или удаляем
                         for key in preset.keys {
                             if preset.id == "parallax" {
                                 cacheExtra[key] = NSNumber(value: 1)
-                            } else if preset.id == "liquidglass" {
-                                cacheExtra[key] = NSNumber(value: 1) // Low power
                             } else {
                                 cacheExtra.removeValue(forKey: key)
                             }
@@ -137,7 +148,6 @@ class GestaltManager: ObservableObject {
                     }
                 }
                 
-                // 3. СОХРАНЕНИЕ
                 plist["CacheExtra"] = cacheExtra
                 let newData = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
                 try newData.write(to: URL(fileURLWithPath: self.mgFile))
