@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Darwin // Нужен для exit(0)
 
 struct ContentView: View {
     @EnvironmentObject var appMgr: AppManager
@@ -16,6 +17,12 @@ struct ContentView: View {
     
     @State private var showDeleteAlert = false
     @State private var backupToDelete: GestaltBackup?
+    
+    // Состояния для алертов при старте
+    @State private var showStartupAlert = false
+    @State private var startupAlertTitle = ""
+    @State private var startupAlertMessage = ""
+    @State private var didPerformStartupCheck = false
     
     var body: some View {
         NavigationStack {
@@ -122,6 +129,14 @@ struct ContentView: View {
                         .cornerRadius(10)
                 }
             }
+            // Алерт для проверки при запуске
+            .alert(startupAlertTitle, isPresented: $showStartupAlert) {
+                Button("OK") {
+                    exit(0) // Закрываем приложение
+                }
+            } message: {
+                Text(startupAlertMessage)
+            }
             .alert("Rename Backup", isPresented: $showRenameAlert) {
                 TextField("New Name", text: $newBackupName)
                 Button("Cancel", role: .cancel) {}
@@ -143,9 +158,82 @@ struct ContentView: View {
                 Text(manager.message ?? "")
             }
             .onAppear {
-                console.start()
-                manager.loadCurrentState()
+                if !didPerformStartupCheck {
+                    didPerformStartupCheck = true
+                    performStartupCheck()
+                }
             }
         }
+    }
+    
+    // MARK: - Startup Logic
+    
+    private func performStartupCheck() {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        
+        // 1. Проверка версии iOS (27.3 и выше не поддерживаются)
+        if version.majorVersion > 27 || (version.majorVersion == 27 && version.minorVersion >= 3) {
+            startupAlertTitle = "Unsupported iOS Version"
+            startupAlertMessage = """
+            Your iOS version (\(version.majorVersion).\(version.minorVersion)) is not supported.
+            
+            Supported versions:
+            - iOS 26.0 to 26.7.2
+            - iOS 27.0 to 27.3 Beta 1
+            
+            Apple patched this exploit in iOS 27.3 Beta 2 and newer.
+            """
+            showStartupAlert = true
+            return
+        }
+        
+        // 2. Попытка запуска worse_query
+        let handle = consumeExtension(manager.mgDir)
+        
+        if handle > 0 {
+            // Успешно получили доступ. Освобождаем и запускаем UI
+            releaseExtension(handle)
+            console.start()
+            manager.loadCurrentState()
+            print("[*] Sandbox escape successful on startup.")
+        } else {
+            // Не удалось получить доступ
+            startupAlertTitle = "Sandbox Escape Failed"
+            startupAlertMessage = """
+            Failed to get access to the SystemGroup.
+            Error code: \(handle)
+            
+            Possible reasons:
+            - You are not using LiveContainer or SideStore.
+            - The App Group entitlement was stripped during installation.
+            - The target path is invalid.
+            """
+            showStartupAlert = true
+        }
+    }
+    
+    // MARK: - Helpers (Access & Sandbox)
+    
+    func consumeExtension(_ path: String) -> Int64 {
+        let majorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        let isAppGroupPath = path.contains("/var/mobile/Containers/Shared/AppGroup")
+        let useAltFlags = (majorVersion == 26) && isAppGroupPath
+        
+        var groupName = "group.io.kitik.worsequery"
+        if let cStr = worse_query_get_app_group() {
+            let fullPath = cStr as String
+            groupName = fullPath.contains("/") ? (fullPath.components(separatedBy: "/").last ?? groupName) : fullPath
+        }
+        
+        print("Attempting access to: \(path)")
+        let handle = worse_query(path, groupName, useAltFlags, false)
+        
+        if handle > 0 { print("handle: \(handle)") }
+        else { print("failed with code \(handle)") }
+        return handle
+    }
+
+    func releaseExtension(_ handle: Int64) {
+        if handle > 0 { worse_query_release(handle) }
     }
 }
