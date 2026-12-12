@@ -222,14 +222,14 @@ struct ContentView: View {
 
                 // MARK: Cask Animation Settings
 
-                Section {
+              //  Section {
                     // Temporarily disabled toggle:
                     // Toggle(
                     //     "Cask Animation",
                     //     isOn: $caskStretchEnabled
                     // )
 
-                    Picker(
+                  /*  Picker(
                         "Animation Style",
                         selection: $caskAnimationStyle
                     ) {
@@ -263,7 +263,7 @@ struct ContentView: View {
                     Text("Cask Animation")
                 } footer: {
                     Text("Choose how interface elements appear.")
-                }
+                }*/
 
                 // MARK: Apply
 
@@ -547,51 +547,62 @@ struct ContentView: View {
     }
 
     private func runHotd0gStartupEscape() {
-        let targetPath = manager.mgDir
-        DispatchQueue.global(qos: .userInitiated).async {
-            let connectDict = hd_connect()
-            let connected = connectDict["ok"] as? Bool ?? false
-
-            let grantDict: [AnyHashable: Any]
-            if connected {
-                let photos = hd_photos_grant(targetPath)
-                if (photos["ok"] as? Bool) == true {
-                    grantDict = photos
-                } else {
-                    grantDict = hd_fid_grant(targetPath)
-                }
-            } else {
-                grantDict = [:]
-            }
-
-            let granted = connected && ((grantDict["ok"] as? Bool) == true)
-            let detailError = (grantDict["error"] as? String)
-                ?? (grantDict["detail"] as? String)
-                ?? (connectDict["error"] as? String)
-                ?? "Unknown error"
-
-            let handle = manager.consumeExtension(targetPath)
-            let escaped = granted || handle > 0
-            if handle > 0 {
-                manager.releaseExtension(handle)
-            }
-
+    let targetPath = manager.mgDir
+    DispatchQueue.global(qos: .userInitiated).async {
+        // 1. Жёсткая проверка: nil здесь = фатально для эксплойта
+        guard let connectDict = hd_connect() else {
             DispatchQueue.main.async {
-                if escaped {
-                    NSLog("[SharkTweaks] hotd0g sandbox escape succeeded")
-                    manager.loadCurrentState()
-                    manager.loadFootnote()
-                } else {
-                    NSLog("[SharkTweaks] hotd0g sandbox escape failed: %@", detailError)
-                    startupAlertTitle = "hotd0g Exploit Failed"
-                    startupAlertMessage = """
-                    Something went wrong while running the hotd0g exploit.
+                startupAlertTitle = "hotd0g Exploit Failed"
+                startupAlertMessage = "hd_connect() returned nil — XPC connection could not be established."
+                showStartupAlert = true
+            }
+            return
+        }
 
-                    Details: \(detailError)
-                    """
-                    showStartupAlert = true
-                }
+        let connected = connectDict["ok"] as? Bool ?? false
+
+        let grantDict: [AnyHashable: Any]
+        if connected {
+            let photos = hd_photos_grant(targetPath)
+            if (photos["ok"] as? Bool) == true {
+                grantDict = photos
+            } else {
+                grantDict = hd_fid_grant(targetPath)
+            }
+        } else {
+            grantDict = [:]
+        }
+
+        let granted = connected && ((grantDict["ok"] as? Bool) == true)
+        let detailError = (grantDict["error"] as? String)
+            ?? (grantDict["detail"] as? String)
+            ?? (connectDict["error"] as? String)
+            ?? "Unknown error"
+
+        let handle = manager.consumeExtension(targetPath)
+        let escaped = granted || handle > 0
+        if handle > 0 {
+            manager.releaseExtension(handle)
+        }
+
+        DispatchQueue.main.async {
+            if escaped {
+                NSLog("[SharkTweaks] hotd0g sandbox escape succeeded")
+                manager.loadCurrentState()
+                manager.loadFootnote()
+            } else {
+                NSLog("[SharkTweaks] hotd0g sandbox escape failed: %@", detailError)
+                startupAlertTitle = "hotd0g Exploit Failed"
+                startupAlertMessage = """
+                Something went wrong while running the hotd0g exploit.
+
+                Details: \(detailError)
+                """
+                showStartupAlert = true
             }
         }
+    }
+}
+
     }
 }
