@@ -13,6 +13,9 @@ struct ContentView: View {
     @AppStorage("caskStretchDuration")
     private var caskStretchDuration = 0.5
 
+    @AppStorage("caskAnimationStyle")
+    private var caskAnimationStyle = "stretch"
+
     @State private var realModel = "Loading..."
 
     @State private var showRenameAlert = false
