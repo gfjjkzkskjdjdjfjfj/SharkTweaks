@@ -1,6 +1,5 @@
 import Foundation
 
-// НОВЫЙ ENUM ДЛЯ LIQUID GLASS
 enum LiquidGlassMode: String, CaseIterable, Identifiable {
     case system = "Default"
     case full = "Full Effects"
@@ -18,8 +17,6 @@ struct GestaltPreset: Identifiable {
     
     static let all: [GestaltPreset] = [
         GestaltPreset(id: "parallax", title: "Disable Wallpaper Parallax", description: "Stop the wallpaper from moving with device motion.", keys: ["UIParallaxCapability"], customValue: NSNumber(value: 0), isInverted: true),
-        // Прессет liquidglass убран отсюда, так как мы сделаем для него отдельный Picker
-        
         GestaltPreset(id: "aod", title: "Always-On Display (AOD)", description: "Enable AOD capability (requires compatible hardware).", keys: ["2OOJf1VhaM7NxfRok3HbWQ", "j8/Omm6s1lsmTDFsXjsBfA"], customValue: nil, isInverted: false),
         GestaltPreset(id: "aodVibrancy", title: "AOD Vibrancy", description: "Adjust Always-On rendering capabilities.", keys: ["ykpu7qyhqFweVMKtxNylWA"], customValue: nil, isInverted: false),
         GestaltPreset(id: "chargeLimit", title: "Charge Limit", description: "Show charging limit settings.", keys: ["37NVydb//GP/GrhuTN+exg"], customValue: nil, isInverted: false),
