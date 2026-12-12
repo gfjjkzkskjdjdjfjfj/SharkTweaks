@@ -10,6 +10,9 @@ struct ContentView: View {
     @AppStorage("caskStretchEnabled")
     private var caskStretchEnabled = true
 
+    @AppStorage("caskStretchDuration")
+    private var caskStretchDuration = 0.5
+
     @State private var realModel = "Loading..."
 
     @State private var showRenameAlert = false
@@ -169,25 +172,35 @@ struct ContentView: View {
                 // MARK: Cask Animation Settings
 
                 Section {
-                    Toggle(
-                        "Cask Stretch Animation",
-                        isOn: $caskStretchEnabled
-                    )
+    Toggle(
+        "Cask Stretch Animation",
+        isOn: $caskStretchEnabled
+    )
 
-                    Text("Animate interface elements using the Cask Stretch effect.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+    VStack(alignment: .leading, spacing: 8) {
+        HStack {
+            Text("Animation Duration")
+            Spacer()
+            Text(String(format: "%.1f sec", caskStretchDuration))
+                .foregroundColor(.secondary)
+                .monospacedDigit()
+        }
 
-                    HStack {
-                        Text("Animation Duration")
-                        Spacer()
-                        Text("0.5 sec")
-                            .foregroundColor(.secondary)
-                    }
+        Slider(
+            value: $caskStretchDuration,
+            in: 0.1...2.0,
+            step: 0.1
+        )
+        .disabled(!caskStretchEnabled)
+    }
 
-                } header: {
-                    Text("Cask Animation")
-                }
+    Text("Adjust the duration of the Cask Stretch animation.")
+        .font(.caption)
+        .foregroundColor(.secondary)
+
+} header: {
+    Text("Cask Animation")
+}
 
                 // MARK: Apply
 
