@@ -41,7 +41,6 @@ struct ContentView: View {
     // Passcode Changer states
     @State private var isSearchingTelephony = false
     @State private var telephonySearchResult: String?
-    @State private var showTelephonyAlert = false
 
     private var selectedExploitRoute: ExploitRoute {
         ExploitRoute(rawValue: selectedExploitRouteRaw) ?? .worseQuery
@@ -61,7 +60,6 @@ struct ContentView: View {
                     }
                     .pickerStyle(.menu)
                     .onChange(of: selectedExploitRouteRaw) { _, newRaw in
-                        // Алерт о необходимости перезапуска
                         let routeTitle = ExploitRoute(rawValue: newRaw)?.title ?? newRaw
                         startupAlertTitle = "Restart Required"
                         startupAlertMessage = "To apply the \(routeTitle) exploit route, you need to restart the app.\n\nPress OK to close the app now."
@@ -145,7 +143,7 @@ struct ContentView: View {
                 if selectedExploitRoute == .hotd0g {
                     Section {
                         Button {
-                            searchTelephonyUI()
+                            scanTelephonyUIWithHotd0g()
                         } label: {
                             HStack {
                                 if isSearchingTelephony {
@@ -297,7 +295,7 @@ struct ContentView: View {
                 }
             }
 
-            // MARK: Startup / Restart Alert
+            // MARK: Alerts
 
             .alert(startupAlertTitle, isPresented: $showStartupAlert) {
                 Button("OK") {
@@ -306,8 +304,6 @@ struct ContentView: View {
             } message: {
                 Text(startupAlertMessage)
             }
-
-            // MARK: Rename Alert
 
             .alert("Rename Backup", isPresented: $showRenameAlert) {
                 TextField("New Name", text: $newBackupName)
@@ -319,8 +315,6 @@ struct ContentView: View {
                 }
             }
 
-            // MARK: Delete Alert
-
             .alert("Delete Backup?", isPresented: $showDeleteAlert) {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete", role: .destructive) {
@@ -329,8 +323,6 @@ struct ContentView: View {
                     }
                 }
             }
-
-            // MARK: Message Alert
 
             .alert("SharkTweaks", isPresented: Binding(
                 get: { manager.message != nil },
@@ -370,39 +362,41 @@ struct ContentView: View {
         return String(cString: machine)
     }
 
-    // MARK: TelephonyUI Search
+    // MARK: TelephonyUI Search (using hotd0g)
 
-    private func searchTelephonyUI() {
+    private func scanTelephonyUIWithHotd0g() {
         isSearchingTelephony = true
         telephonySearchResult = nil
-
+        
         DispatchQueue.global(qos: .userInitiated).async {
-            // Ищем папку TelephonyUI-* в кэше
-            let cachePath = "/private/var/mobile/Library/Caches/"
-            let fm = FileManager.default
-            var foundPath: String?
+            let sysCachePath = "/private/var/mobile/Library/Caches"
+            let grant = hd_fid_grant(sysCachePath) as? [AnyHashable: Any] ?? [:]
+            let resolvedPath = grant["resolved"] as? String ?? sysCachePath
+            
+            var foundDir: String? = nil
             var fileCount = 0
-
-            if let contents = try? fm.contentsOfDirectory(atPath: cachePath) {
-                for item in contents {
-                    if item.hasPrefix("TelephonyUI-") {
-                        let fullPath = cachePath + item
-                        foundPath = fullPath
-                        // Считаем .cpbitmap файлы
-                        if let files = try? fm.contentsOfDirectory(atPath: fullPath) {
-                            fileCount = files.filter { $0.hasSuffix(".cpbitmap") }.count
+            
+            if let listResult = hd_list(resolvedPath) as? [AnyHashable: Any],
+               let entries = listResult["entries"] as? [[AnyHashable: Any]] {
+                for entry in entries {
+                    if let name = entry["name"] as? String, name.hasPrefix("TelephonyUI-") {
+                        foundDir = resolvedPath + "/" + name
+                        
+                        if let innerList = hd_list(foundDir!) as? [AnyHashable: Any],
+                           let innerEntries = innerList["entries"] as? [[AnyHashable: Any]] {
+                            fileCount = innerEntries.count
                         }
                         break
                     }
                 }
             }
-
+            
             DispatchQueue.main.async {
                 isSearchingTelephony = false
-                if let path = foundPath {
-                    telephonySearchResult = "Found: \(path) (\(fileCount) .cpbitmap files)"
+                if let dir = foundDir {
+                    telephonySearchResult = "Found: \(dir) (\(fileCount) files)"
                 } else {
-                    telephonySearchResult = "TelephonyUI-* folder not found."
+                    telephonySearchResult = "TelephonyUI-* not found or access denied."
                 }
             }
         }
