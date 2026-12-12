@@ -35,17 +35,18 @@ jobs:
       # Шаг 2: Подписываем приложение ad-hoc подписью С файлом entitlements
       - name: Ad-Hoc Sign with Entitlements
         run: |
-          # Находим собранный .app
           APP_PATH=$(find "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphoneos" -name "*.app" -maxdepth 1 | head -n 1)
           echo "App found at: $APP_PATH"
           
-          # Убедимся, что путь к entitlements правильный (он у тебя в Sources)
           ENTITLEMENTS_PATH="Sources/worse_query.entitlements"
           
-          # Подписываем приложение ad-hoc подписью (-s -) с нашими entitlements
+          # 1. Копируем entitlements в .app как archived-expanded-entitlements.xcent
+          cp "$ENTITLEMENTS_PATH" "$APP_PATH/archived-expanded-entitlements.xcent"
+          
+          # 2. Подписываем приложение
           codesign --force --sign - --entitlements "$ENTITLEMENTS_PATH" --timestamp=none "$APP_PATH"
           
-          # Проверяем, что подпись и entitlements применились
+          # 3. Проверяем, что подпись и entitlements применились
           echo "Verifying entitlements:"
           codesign -d --entitlements - "$APP_PATH"
 
