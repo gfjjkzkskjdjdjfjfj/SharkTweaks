@@ -1,43 +1,30 @@
 import SwiftUI
 
-// ============================================================================
-// MARK: - Менеджер приложения (для управления Respring)
-// ============================================================================
-
-final class AppManager: ObservableObject {
-    static let shared = AppManager()
-    
-    @Published var shouldRespring = false
-    
-    private init() {}
-}
-
-// ============================================================================
-// MARK: - Main App
-// ============================================================================
-
 @main
 struct worse_queryApp: App {
-    // Инициализируем менеджер и подписываемся на его изменения
     @StateObject private var mgr = AppManager.shared
     
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(mgr) // Прокидываем менеджер внутрь ContentView
-                .overlay {
-                    // Если флаг true — накладываем RespringView поверх всего
-                    if mgr.shouldRespring {
-                        ZStack {
-                            Color.black.ignoresSafeArea()
-                            
-                            // WebView, который вызывает перегрузку ресурсов
-                            RespringView()
-                                .frame(width: 1, height: 1) // Делаем его невидимым, но активным
-                                .opacity(0.01)
-                        }
+            TabView { // Добавляем вкладки, как в Erosion
+                ContentView()
+                    .tabItem { Label("Logs", systemImage: "terminal") }
+                
+                TweaksView() // Твой экран с твиками (создай его, если еще нет)
+                    .tabItem { Label("Tweaks", systemImage: "wrench.and.screwdriver") }
+            }
+            .environmentObject(mgr)
+            .overlay {
+                // Глобальный оверлей для респринга
+                if mgr.shouldRespring {
+                    ZStack {
+                        Color.black.ignoresSafeArea()
+                        RespringView()
+                            .frame(width: 1, height: 1)
+                            .opacity(0.01)
                     }
                 }
+            }
         }
     }
 }
