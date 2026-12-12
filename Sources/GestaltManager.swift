@@ -9,7 +9,6 @@ class GestaltManager: ObservableObject {
     @Published var backups: [GestaltBackup] = []
     @Published var activePresets: [String: Bool] = [:]
     
-    // НОВОЕ: Состояние для Liquid Glass
     @Published var liquidGlassMode: LiquidGlassMode = .system
     
     @Published var currentModelName = "Unknown"
@@ -57,14 +56,12 @@ class GestaltManager: ObservableObject {
                     self.newModelName = name
                 }
                 
-                // Чтение Liquid Glass
                 if let val = cacheExtra["SAGvsp6O6kAQ4fEfDJpC4Q"] as? Int {
                     self.liquidGlassMode = (val == 0) ? .full : .reduced
                 } else {
                     self.liquidGlassMode = .system
                 }
                 
-                // Чтение остальных пресетов
                 var newState: [String: Bool] = [:]
                 for preset in GestaltPreset.all {
                     if let key = preset.keys.first, let val = cacheExtra[key] {
@@ -120,7 +117,6 @@ class GestaltManager: ObservableObject {
                     cacheExtra["bbtR9jQx50Fv5Af/affNtA"] = nameToApply
                 }
                 
-                // Применение Liquid Glass
                 switch self.liquidGlassMode {
                 case .system:
                     cacheExtra.removeValue(forKey: "SAGvsp6O6kAQ4fEfDJpC4Q")
@@ -130,7 +126,6 @@ class GestaltManager: ObservableObject {
                     cacheExtra["SAGvsp6O6kAQ4fEfDJpC4Q"] = NSNumber(value: 1)
                 }
                 
-                // Применение остальных пресетов
                 for preset in GestaltPreset.all {
                     let isEnabled = self.activePresets[preset.id] ?? false
                     
@@ -159,6 +154,35 @@ class GestaltManager: ObservableObject {
                 }
             } catch {
                 DispatchQueue.main.async { self.message = "Failed: \(error.localizedDescription)" }
+            }
+        }
+    }
+    
+    func forceDisableSwiftUISolarium() {
+        let fm = FileManager.default
+        let targetDir = "/Library/Preferences/FeatureFlags/Domain"
+        let targetFile = "\(targetDir)/SwiftUI.plist"
+        
+        do {
+            if !fm.fileExists(atPath: targetDir) {
+                try fm.createDirectory(atPath: targetDir, withIntermediateDirectories: true, attributes: nil)
+            }
+            
+            let plistContent: [String: Any] = [
+                "Solarium": [
+                    "Enabled": false
+                ]
+            ]
+            
+            let data = try PropertyListSerialization.data(fromPropertyList: plistContent, format: .xml, options: 0)
+            try data.write(to: URL(fileURLWithPath: targetFile))
+            
+            DispatchQueue.main.async {
+                self.message = "SwiftUI Solarium flag disabled. Respring or reboot to see changes."
+            }
+        } catch {
+            DispatchQueue.main.async {
+                self.message = "Failed to write SwiftUI.plist: \(error.localizedDescription). You may need root access."
             }
         }
     }
@@ -198,7 +222,8 @@ class GestaltManager: ObservableObject {
         loadBackups()
     }
     
-     func consumeExtension(_ path: String) -> Int64 {
+    // УБРАНО private, чтобы ContentView мог вызывать эти функции при старте
+    func consumeExtension(_ path: String) -> Int64 {
         let majorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
         let isAppGroupPath = path.contains("/var/mobile/Containers/Shared/AppGroup")
         let useAltFlags = (majorVersion == 26) && isAppGroupPath
@@ -211,6 +236,7 @@ class GestaltManager: ObservableObject {
         return worse_query(path, groupName, useAltFlags, false)
     }
     
+    // УБРАНО private
     func releaseExtension(_ handle: Int64) {
         if handle > 0 { worse_query_release(handle) }
     }
