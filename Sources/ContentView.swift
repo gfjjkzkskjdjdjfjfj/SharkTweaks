@@ -146,18 +146,14 @@ struct ContentView: View {
     @AppStorage("selectedExploitRoute")
     private var selectedExploitRouteRaw: String = ExploitRoute.worseQuery.rawValue
 
+    /// In-app style switch (stored in UserDefaults under "toggleStyle").
+    @AppStorage("toggleStyle")
+    private var ios18Style = true
+
     @State private var realModel = "Loading..."
 
-    @State private var showRenameAlert = false
-    @State private var backupToRename: GestaltBackup?
     @State private var newBackupName = ""
-
-    @State private var showDeleteAlert = false
-    @State private var backupToDelete: GestaltBackup?
-
-    @State private var showStartupAlert = false
-    @State private var startupAlertTitle = ""
-    @State private var startupAlertMessage = ""
+    @State private var activeAlert: SharkAlertPayload?
 
     @State private var didPerformStartupCheck = false
 
@@ -173,6 +169,24 @@ struct ContentView: View {
         NavigationStack {
             Form {
 
+                // MARK: Appearance (SharkTweaks-only iOS 18 style)
+
+                Section {
+                    Toggle(isOn: $ios18Style) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("iOS 18 Style")
+                            Text("Classic iOS 18 toggles, cards and alerts only inside SharkTweaks.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .sharkRowBackground(ios18Style)
+                } header: {
+                    Text("Appearance")
+                } footer: {
+                    Text("Only changes SharkTweaks' own interface. The system UI and other apps are not affected.")
+                }
+
                 // MARK: Exploit Selection
 
                 Section {
@@ -182,11 +196,13 @@ struct ContentView: View {
                         }
                     }
                     .pickerStyle(.menu)
+                    .sharkRowBackground(ios18Style)
                     .onChange(of: selectedExploitRouteRaw) { _, newRaw in
                         let routeTitle = ExploitRoute(rawValue: newRaw)?.title ?? newRaw
-                        startupAlertTitle = "Restart Required"
-                        startupAlertMessage = "To apply the \(routeTitle) exploit route, you need to restart the app.\n\nPress OK to close the app now."
-                        showStartupAlert = true
+                        presentStartupAlert(
+                            title: "Restart Required",
+                            message: "To apply the \(routeTitle) exploit route, you need to restart the app.\n\nPress OK to close the app now."
+                        )
                     }
                 } header: {
                     Text("Sandbox Exploit")
@@ -204,6 +220,7 @@ struct ContentView: View {
                             .foregroundColor(.secondary)
                             .textSelection(.enabled)
                     }
+                    .sharkRowBackground(ios18Style)
 
                     HStack {
                         Text("Current Model")
@@ -211,10 +228,12 @@ struct ContentView: View {
                         Text(manager.currentModelName)
                             .foregroundColor(.secondary)
                     }
+                    .sharkRowBackground(ios18Style)
 
                     TextField("New Model Name", text: $manager.newModelName)
                         .textInputAutocapitalization(.never)
                         .disableAutocorrection(true)
+                        .sharkRowBackground(ios18Style)
 
                 } header: {
                     Text("Device Spoofing")
@@ -253,11 +272,13 @@ struct ContentView: View {
                             }
                         }
                         .disabled(isSearchingTelephony)
+                        .sharkRowBackground(ios18Style)
 
                         if let result = telephonySearchResult {
                             Text(result)
                                 .font(.caption)
                                 .foregroundColor(.secondary)
+                                .sharkRowBackground(ios18Style)
                         }
 
                     } header: {
@@ -274,18 +295,28 @@ struct ContentView: View {
                         Text("Liquid Glass Effects")
                             .font(.body)
 
-                        Picker("Liquid Glass Mode", selection: $manager.liquidGlassMode) {
-                            ForEach(LiquidGlassMode.allCases) { mode in
-                                Text(mode.rawValue).tag(mode)
+                        if ios18Style {
+                            IOS18SegmentedPicker(
+                                items: LiquidGlassMode.allCases,
+                                selection: $manager.liquidGlassMode
+                            ) { mode in
+                                mode.rawValue
                             }
+                        } else {
+                            Picker("Liquid Glass Mode", selection: $manager.liquidGlassMode) {
+                                ForEach(LiquidGlassMode.allCases) { mode in
+                                    Text(mode.rawValue).tag(mode)
+                                }
+                            }
+                            .pickerStyle(.segmented)
                         }
-                        .pickerStyle(.segmented)
 
                         Text("Force full rendering or use reduced effects to save battery.")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
                     .padding(.vertical, 4)
+                    .sharkRowBackground(ios18Style)
 
                     ForEach(GestaltPreset.all) { preset in
                         Toggle(isOn: Binding(
@@ -297,6 +328,7 @@ struct ContentView: View {
                                 Text(preset.description).font(.caption).foregroundColor(.secondary)
                             }
                         }
+                        .sharkRowBackground(ios18Style)
                     }
 
                 } header: {
@@ -308,19 +340,39 @@ struct ContentView: View {
                 // MARK: Apply
 
                 Section {
-                    Button("Apply Changes") {
+                    Button {
                         manager.applyChanges()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if manager.isBusy {
+                                ProgressView()
+                            }
+                            Text("Apply Changes")
+                                .fontWeight(ios18Style ? .semibold : .regular)
+                        }
                     }
                     .disabled(manager.isBusy)
+                    .sharkRowBackground(ios18Style)
 
-                    Button("Respring") {
+                    Button {
                         appMgr.shouldRespring = true
+                    } label: {
+                        Text("Respring")
+                            .fontWeight(ios18Style ? .semibold : .regular)
                     }
+                    .sharkRowBackground(ios18Style)
                 }
 
                 // MARK: MobileGestalt Backups
 
                 Section {
+                    if manager.backups.isEmpty {
+                        Text("No backups yet. Apply changes to create one automatically.")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .sharkRowBackground(ios18Style)
+                    }
+
                     ForEach(manager.backups) { backup in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(backup.name)
@@ -330,31 +382,22 @@ struct ContentView: View {
                                 .font(.caption)
                                 .foregroundColor(.secondary)
 
-                            HStack(spacing: 12) {
-                                Button("Restore") {
+                            HStack(spacing: 8) {
+                                SharkCompactButton(title: "Restore", tint: .blue, ios18: ios18Style) {
                                     manager.restoreBackup(backup)
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
 
-                                Button("Rename") {
-                                    backupToRename = backup
-                                    newBackupName = backup.name
-                                    showRenameAlert = true
+                                SharkCompactButton(title: "Rename", tint: .blue, ios18: ios18Style) {
+                                    presentRenameAlert(for: backup)
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
 
-                                Button("Delete") {
-                                    backupToDelete = backup
-                                    showDeleteAlert = true
+                                SharkCompactButton(title: "Delete", tint: .red, ios18: ios18Style) {
+                                    presentDeleteAlert(for: backup)
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .tint(.red)
                             }
                         }
                         .padding(.vertical, 4)
+                        .sharkRowBackground(ios18Style)
                     }
 
                 } header: {
@@ -380,9 +423,11 @@ struct ContentView: View {
                             }
                         }
                     }
+                    .sharkRowBackground(ios18Style)
                 }
             }
 
+            .sharkFormStyle(ios18: ios18Style)
             .navigationTitle("SharkTweaks")
 
             .overlay {
@@ -394,44 +439,30 @@ struct ContentView: View {
                 }
             }
 
-            // MARK: Alerts
+            // MARK: iOS 18 Style Alerts
 
-            .alert(startupAlertTitle, isPresented: $showStartupAlert) {
-                Button("OK") {
-                    exit(0)
-                }
-            } message: {
-                Text(startupAlertMessage)
-            }
-
-            .alert("Rename Backup", isPresented: $showRenameAlert) {
-                TextField("New Name", text: $newBackupName)
-                Button("Cancel", role: .cancel) {}
-                Button("Rename") {
-                    if let backup = backupToRename, !newBackupName.isEmpty {
-                        manager.renameBackup(backup, to: newBackupName)
+            .overlay {
+                if let alert = activeAlert {
+                    SharkAlertOverlay(payload: alert) {
+                        activeAlert = nil
                     }
+                    .zIndex(10)
                 }
             }
 
-            .alert("Delete Backup?", isPresented: $showDeleteAlert) {
-                Button("Cancel", role: .cancel) {}
-                Button("Delete", role: .destructive) {
-                    if let backup = backupToDelete {
-                        manager.deleteBackup(backup)
-                    }
-                }
-            }
-
-            .alert("SharkTweaks", isPresented: Binding(
-                get: { manager.message != nil },
-                set: { if !$0 { manager.message = nil } }
-            )) {
-                Button("OK", role: .cancel) {
-                    manager.message = nil
-                }
-            } message: {
-                Text(manager.message ?? "")
+            .onChange(of: manager.message) { _, message in
+                guard let message = message, !message.isEmpty else { return }
+                presentAlert(
+                    SharkAlertPayload(
+                        title: "SharkTweaks",
+                        message: message,
+                        buttons: [
+                            SharkAlertButton("OK", role: .cancel) {
+                                manager.message = nil
+                            }
+                        ]
+                    )
+                )
             }
 
             // MARK: Startup
@@ -467,17 +498,18 @@ struct ContentView: View {
         let version = ProcessInfo.processInfo.operatingSystemVersion
 
         if version.majorVersion > 27 || (version.majorVersion == 27 && version.minorVersion >= 3) {
-            startupAlertTitle = "Unsupported iOS Version"
-            startupAlertMessage = """
-            Your iOS version (\(version.majorVersion).\(version.minorVersion)) is not supported.
-            
-            Supported versions:
-            - iOS 26.0 to 26.7.2
-            - iOS 27.0 to 27.3 Beta 1
-            
-            Apple patched this exploit in iOS 27.3 Beta 2 and newer.
-            """
-            showStartupAlert = true
+            presentStartupAlert(
+                title: "Unsupported iOS Version",
+                message: """
+                Your iOS version (\(version.majorVersion).\(version.minorVersion)) is not supported.
+                
+                Supported versions:
+                - iOS 26.0 to 26.7.2
+                - iOS 27.0 to 27.3 Beta 1
+                
+                Apple patched this exploit in iOS 27.3 Beta 2 and newer.
+                """
+            )
             return
         }
 
@@ -495,16 +527,17 @@ struct ContentView: View {
             manager.releaseExtension(handle)
             manager.loadCurrentState()
         } else {
-            startupAlertTitle = "Sandbox Escape Failed"
-            startupAlertMessage = """
-            Failed to get access to the SystemGroup.
-            Error code: \(handle)
-            
-            Possible reasons:
-            - You are not using LiveContainer or SideStore.
-            - The App Group entitlement was stripped during installation.
-            """
-            showStartupAlert = true
+            presentStartupAlert(
+                title: "Sandbox Escape Failed",
+                message: """
+                Failed to get access to the SystemGroup.
+                Error code: \(handle)
+                
+                Possible reasons:
+                - You are not using LiveContainer or SideStore.
+                - The App Group entitlement was stripped during installation.
+                """
+            )
         }
     }
 
@@ -513,9 +546,10 @@ struct ContentView: View {
         DispatchQueue.global(qos: .userInitiated).async {
             guard let connectDict = hd_connect() else {
                 DispatchQueue.main.async {
-                    startupAlertTitle = "hotd0g Exploit Failed"
-                    startupAlertMessage = "hd_connect() returned nil — XPC connection could not be established."
-                    showStartupAlert = true
+                    presentStartupAlert(
+                        title: "hotd0g Exploit Failed",
+                        message: "hd_connect() returned nil — XPC connection could not be established."
+                    )
                 }
                 return
             }
@@ -552,15 +586,75 @@ struct ContentView: View {
                     manager.loadCurrentState()
                 } else {
                     NSLog("[SharkTweaks] hotd0g sandbox escape failed: %@", detailError)
-                    startupAlertTitle = "hotd0g Exploit Failed"
-                    startupAlertMessage = """
-                    Something went wrong while running the hotd0g exploit.
-                    
-                    Details: \(detailError)
-                    """
-                    showStartupAlert = true
+                    presentStartupAlert(
+                        title: "hotd0g Exploit Failed",
+                        message: """
+                        Something went wrong while running the hotd0g exploit.
+                        
+                        Details: \(detailError)
+                        """
+                    )
                 }
             }
         }
+    }
+
+    // MARK: - Alert helpers
+
+    private func presentAlert(_ payload: SharkAlertPayload) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+            activeAlert = payload
+        }
+    }
+
+    private func presentStartupAlert(title: String, message: String) {
+        presentAlert(
+            SharkAlertPayload(
+                title: title,
+                message: message,
+                buttons: [
+                    SharkAlertButton("OK", role: .cancel) {
+                        exit(0)
+                    }
+                ]
+            )
+        )
+    }
+
+    private func presentRenameAlert(for backup: GestaltBackup) {
+        newBackupName = backup.name
+        let binding = Binding<String>(
+            get: { self.newBackupName },
+            set: { self.newBackupName = $0 }
+        )
+        presentAlert(
+            SharkAlertPayload(
+                title: "Rename Backup",
+                textField: SharkAlertTextField(placeholder: "New Name", text: binding),
+                buttons: [
+                    SharkAlertButton("Cancel", role: .cancel) {},
+                    SharkAlertButton("Rename", requiresNonEmptyText: true) {
+                        let trimmed = binding.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return }
+                        manager.renameBackup(backup, to: trimmed)
+                    }
+                ]
+            )
+        )
+    }
+
+    private func presentDeleteAlert(for backup: GestaltBackup) {
+        presentAlert(
+            SharkAlertPayload(
+                title: "Delete Backup?",
+                message: "Are you sure you want to delete \"\(backup.name)\"?",
+                buttons: [
+                    SharkAlertButton("Cancel", role: .cancel) {},
+                    SharkAlertButton("Delete", role: .destructive) {
+                        manager.deleteBackup(backup)
+                    }
+                ]
+            )
+        )
     }
 }

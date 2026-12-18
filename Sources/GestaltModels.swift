@@ -1,6 +1,6 @@
 import Foundation
 
-enum LiquidGlassMode: String, CaseIterable, Identifiable {
+enum LiquidGlassMode: String, CaseIterable, Identifiable, Hashable {
     case system = "Default"
     case full = "Full Effects"
     case reduced = "Reduced"
